@@ -17,7 +17,7 @@ on:
         required: false
         default: ''
       cities_hint:
-        description: '城市筛选 (英文城市名，如 Shanghai,Hangzhou,Guangzhou，留空不限)'
+        description: '城市筛选 (英文城市名，如 Chongqing,Chengdu,Wuhan，留空不限)'
         required: false
         default: ''
 
@@ -42,22 +42,26 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Run Multi-ASN IP Scrubber & Globalping Refiner
+      - name: Run Multi-ASN IP Scrubber & Multi-Token Globalping Refiner
         env:
+          # 支持单账号或多账号轮换（每多 1 个 Token 自动叠加 420 额度/小时）
           GLOBALPING_TOKEN: ${{ secrets.GLOBALPING_TOKEN }}
+          GLOBALPING_TOKEN_2: ${{ secrets.GLOBALPING_TOKEN_2 }}
+          GLOBALPING_TOKEN_3: ${{ secrets.GLOBALPING_TOKEN_3 }}
           GLOBALPING_ISP: ${{ github.event.inputs.isp_hint || vars.GLOBALPING_ISP || '' }}
           GLOBALPING_CITIES: ${{ github.event.inputs.cities_hint || vars.GLOBALPING_CITIES || '' }}
           GLOBALPING_EYEBALL_ONLY: ${{ vars.GLOBALPING_EYEBALL_ONLY || 'true' }}
           GLOBALPING_PROBES_PER_IP: ${{ vars.GLOBALPING_PROBES_PER_IP || '3' }}
           ENABLE_GLOBALPING: ${{ github.event.inputs.enable_globalping || 'auto' }}
-          MAX_GLOBALPING_BUDGET: ${{ vars.MAX_GLOBALPING_BUDGET || '420' }}
+          # 留空时按可用 Token 数量自动计算（1 个=420，2 个=840，3 个=1260）
+          MAX_GLOBALPING_BUDGET: ${{ vars.MAX_GLOBALPING_BUDGET || '' }}
         run: python3 scripts/update_cf_pool.py
 
       - name: Commit updated pool
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add pool/cf_ips.txt pool/cf_ips.json pool/blacklist.json
+          git add pool/cf_ips.txt pool/cf_ips.json pool/blacklist.json pool/history.json
           if git diff --cached --quiet; then
             echo "No pool changes to commit."
             exit 0
