@@ -8,15 +8,15 @@
       { "name": "cmliu-addressesapi", "url": "https://raw.githubusercontent.com/cmliu/WorkerVless2sub/main/addressesapi.txt", "weight": 3 }
     ],
     "proxy_bulk": [
-      { "name": "cmliu-HK-443", "url": "https://raw.githubusercontent.com/cmliu/cloudflare-better-ip/main/HK-443.txt", "weight": 2, "hint_region": "HK", "cap": 40 },
-      { "name": "cmliu-JP-443", "url": "https://raw.githubusercontent.com/cmliu/cloudflare-better-ip/main/JP-443.txt", "weight": 2, "hint_region": "JP", "cap": 40 },
-      { "name": "cmliu-SG-443", "url": "https://raw.githubusercontent.com/cmliu/cloudflare-better-ip/main/SG-443.txt", "weight": 2, "hint_region": "SG", "cap": 40 },
-      { "name": "cmliu-US-443", "url": "https://raw.githubusercontent.com/cmliu/cloudflare-better-ip/main/US-443.txt", "weight": 1, "hint_region": "US", "cap": 45 },
-      { "name": "cmliu-DE-443", "url": "https://raw.githubusercontent.com/cmliu/cloudflare-better-ip/main/DE-443.txt", "weight": 1, "hint_region": "DE", "cap": 20 },
-      { "name": "cmliu-GB-443", "url": "https://raw.githubusercontent.com/cmliu/cloudflare-better-ip/main/GB-443.txt", "weight": 1, "hint_region": "GB", "cap": 15 },
-      { "name": "cmliu-NL-443", "url": "https://raw.githubusercontent.com/cmliu/cloudflare-better-ip/main/NL-443.txt", "weight": 1, "hint_region": "NL", "cap": 15 },
-      { "name": "cfnb-zip-cm", "url": "https://zip.cm.edu.kg/all.txt", "weight": 2, "cap": 180 },
-      { "name": "cfnb-countrymerge", "url": "https://countrymerge.pages.dev/all.txt", "weight": 2, "cap": 160 }
+      { "name": "cmliu-HK-443", "url": "https://raw.githubusercontent.com/cmliu/cloudflare-better-ip/main/HK-443.txt", "weight": 3, "hint_region": "HK", "cap": 60, "granularity": 24 },
+      { "name": "cmliu-JP-443", "url": "https://raw.githubusercontent.com/cmliu/cloudflare-better-ip/main/JP-443.txt", "weight": 3, "hint_region": "JP", "cap": 60, "granularity": 24 },
+      { "name": "cmliu-SG-443", "url": "https://raw.githubusercontent.com/cmliu/cloudflare-better-ip/main/SG-443.txt", "weight": 2, "hint_region": "SG", "cap": 35, "granularity": 24 },
+      { "name": "cmliu-US-443", "url": "https://raw.githubusercontent.com/cmliu/cloudflare-better-ip/main/US-443.txt", "weight": 2, "hint_region": "US", "cap": 60 },
+      { "name": "cmliu-DE-443", "url": "https://raw.githubusercontent.com/cmliu/cloudflare-better-ip/main/DE-443.txt", "weight": 2, "hint_region": "DE", "cap": 30 },
+      { "name": "cmliu-GB-443", "url": "https://raw.githubusercontent.com/cmliu/cloudflare-better-ip/main/GB-443.txt", "weight": 2, "hint_region": "GB", "cap": 25 },
+      { "name": "cmliu-NL-443", "url": "https://raw.githubusercontent.com/cmliu/cloudflare-better-ip/main/NL-443.txt", "weight": 2, "hint_region": "NL", "cap": 25 },
+      { "name": "cfnb-zip-cm", "url": "https://zip.cm.edu.kg/all.txt", "weight": 2, "cap": 220 },
+      { "name": "cfnb-countrymerge", "url": "https://countrymerge.pages.dev/all.txt", "weight": 2, "cap": 180 }
     ],
     "cf_v4_curated": [
       { "name": "wetest-v4", "url": "https://www.wetest.vip/page/cloudflare/address_v4.html", "weight": 4 },
@@ -56,17 +56,25 @@
     "2400:cb00:2049::/48"
   ],
   "quotas": {
-    "hot_colos": ["HKG", "NRT", "KIX", "SIN", "ICN", "TPE", "SJC", "LAX", "SEA"],
-    "hot_colo_max": 5,
-    "secondary_colos": ["FRA", "AMS", "LHR", "CDG", "ORD", "IAD", "EWR", "DFW", "YVR", "MFM", "KUL", "BKK", "SYD", "HEL", "WAW", "ZRH"],
+    "uswest_colos": ["SJC", "LAX", "SEA"],
+    "uswest_colo_max": 4,
+    "jpkr_colos": ["NRT", "KIX", "ICN"],
+    "jpkr_colo_max": 3,
+    "asia_sub_colos": ["HKG", "TPE", "SIN", "MFM", "KUL", "BKK"],
+    "asia_sub_colo_max": 3,
+    "asia_max_per_16": 2,
+    "secondary_colos": ["FRA", "AMS", "LHR", "CDG", "ORD", "IAD", "EWR", "DFW", "YVR", "SYD", "HEL", "WAW", "ZRH"],
     "secondary_colo_max": 2,
     "cf_v4_max": 10,
     "cf_v6_max": 8,
     "max_total": 60,
     "blacklist_hours": 48,
+    "history_days": 7,
     "globalping_probes_per_ip": 3,
-    "globalping_max_budget": 420,
-    "globalping_max_loss": 0.67,
-    "globalping_max_rtt_ms": 380
+    "globalping_budget_per_token": 420,
+    "max_rtt_asia_ms": 220,
+    "max_rtt_uswest_ms": 240,
+    "max_rtt_other_ms": 280,
+    "max_rtt_cf_ms": 220
   }
 }
