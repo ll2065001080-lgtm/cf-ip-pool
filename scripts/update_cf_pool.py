@@ -498,39 +498,56 @@ async def stage2_globalping_refine(
     actual_probes = sum(int(loc.get("limit", 1)) for loc in locations)
     max_ips = max(10, max_budget // max(1, actual_probes))
 
-    # Build a balanced shortlist for CN testing: prioritize pinned, hot colos, CF v4, secondary colos
+    # Build a balanced shortlist for CN testing: prioritize pinned, hot colos, CF v4, CF v6, secondary colos
     v4_items = [x for x in items if x["kind"] in ("proxy", "cf4")]
     v6_items = [x for x in items if x["kind"] not in ("proxy", "cf4")]
 
-    # Deduplicate shortlist by subnet first so we don't spend credits on twin IPs in same /16
+    # Deduplicate shortlist by subnet first so we don't spend credits on twin IPs in same /16 or /48
     def shortlist_score(x: Dict) -> Tuple:
         tier = 0 if x.get("pinned") else (1 if x["kind"] == "proxy" and x["colo"] in hot_colos else (2 if x["kind"] == "cf4" else (3 if x["colo"] in secondary_colos else 4)))
         return (tier, -x.get("weight", 1), x.get("runner_rtt_ms", 999.0))
 
+    # Reserve ~16% of IP slots (up to 24 distinct /48 subnets) for real CN IPv6 TCP-443 probing
+    v6_slots = min(len(v6_items), max(6, min(24, max_ips // 6))) if v6_items else 0
+    v4_slots = max(10, max_ips - v6_slots)
+
     v4_sorted = sorted(v4_items, key=shortlist_score)
     shortlist: List[Dict] = []
     seen_sub: Set[str] = set()
-    # Pass 1: unique subnets
+    # Pass 1: unique IPv4 subnets
     for x in v4_sorted:
-        if len(shortlist) >= max_ips:
+        if len(shortlist) >= v4_slots:
             break
         if x["subnet"] not in seen_sub or x.get("pinned"):
             seen_sub.add(x["subnet"])
             shortlist.append(x)
-    # Pass 2: fill remaining budget if we still have room
+    # Pass 2: fill remaining IPv4 budget
     shortlist_ips = {x["ip"] for x in shortlist}
     for x in v4_sorted:
-        if len(shortlist) >= max_ips:
+        if len(shortlist) >= v4_slots:
             break
         if x["ip"] not in shortlist_ips:
             shortlist.append(x)
             shortlist_ips.add(x["ip"])
 
-    log(f"Stage 2 (Globalping CN TCP-443): probing {len(shortlist)} candidates x {actual_probes} CN probes (est. {len(shortlist)*actual_probes} credits)...")
+    # Pass 3: add distinct /48 IPv6 candidates for native CN IPv6 TCP-443 verification
+    v6_sorted = sorted(v6_items, key=lambda x: (0 if x.get("pinned") else 1, -x.get("weight", 1)))
+    v6_shortlist: List[Dict] = []
+    seen_v6_sub: Set[str] = set()
+    for x in v6_sorted:
+        if len(v6_shortlist) >= v6_slots:
+            break
+        if x["subnet"] not in seen_v6_sub or x.get("pinned"):
+            seen_v6_sub.add(x["subnet"])
+            v6_shortlist.append(x)
+    shortlist.extend(v6_shortlist)
+
+    log(f"Stage 2 (Globalping CN TCP-443): probing {len(shortlist)} candidates (v4={len(shortlist)-len(v6_shortlist)}, v6={len(v6_shortlist)}) x {actual_probes} CN probes (est. {len(shortlist)*actual_probes} credits)...")
 
     sem = asyncio.Semaphore(8)
     rate_limited = False
-    cn_dead_ips: List[str] = []
+    cn_dead_v4: List[str] = []
+    cn_dead_v6: List[str] = []
 
     async def probe_one(item: Dict) -> None:
         nonlocal rate_limited
@@ -551,17 +568,30 @@ async def stage2_globalping_refine(
             item["cn_rtt_ms"] = res["cn_rtt_ms"]
             item["cn_probes"] = res["cn_probes"]
             if res["cn_loss"] >= 0.99 and not item.get("pinned"):
-                cn_dead_ips.append(item["ip"])
+                if item["kind"] in ("proxy", "cf4"):
+                    cn_dead_v4.append(item["ip"])
+                else:
+                    cn_dead_v6.append(item["ip"])
 
     await asyncio.gather(*(probe_one(x) for x in shortlist))
     if rate_limited:
         log("Globalping: rate limit threshold reached early; using collected measurements + Stage 1 fallback.")
 
+    # Safety check: if ZERO IPv6 candidates passed (selected probes may lack IPv6), clear IPv6 CN stats so curated IPv6 survives
+    v6_pass = sum(1 for x in v6_shortlist if "cn_loss" in x and x["cn_loss"] < 0.99)
+    if v6_shortlist and v6_pass == 0:
+        log("Globalping: selected CN probes returned 0 IPv6 replies (probes may lack IPv6) -> preserving curated IPv6 pool.")
+        for x in v6_shortlist:
+            x.pop("cn_loss", None)
+            x.pop("cn_rtt_ms", None)
+            x.pop("cn_probes", None)
+        cn_dead_v6 = []
+
     tested_count = sum(1 for x in shortlist if "cn_loss" in x)
     pass_count = sum(1 for x in shortlist if x.get("cn_loss", 1.0) < 0.67 and x.get("cn_rtt_ms", 9999) < 1000)
-    log(f"Stage 2 complete: measured {tested_count}/{len(shortlist)}, CN-reachable={pass_count}, CN-100%-loss={len(cn_dead_ips)}")
+    log(f"Stage 2 complete: measured {tested_count}/{len(shortlist)}, CN-reachable={pass_count} (v6_ok={v6_pass}/{len(v6_shortlist)}), CN-100%-loss={len(cn_dead_v4)+len(cn_dead_v6)}")
 
-    return v4_items + v6_items, cn_dead_ips
+    return v4_items + v6_items, cn_dead_v4 + cn_dead_v6
 
 
 def generate_fallback_cidr_ips(cidrs: List[str], count_per_cidr: int, blacklist: Dict[str, float]) -> List[str]:
