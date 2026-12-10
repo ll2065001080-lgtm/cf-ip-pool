@@ -297,25 +297,127 @@ def gp_request(method: str, path: str, token: str, payload: Optional[Dict] = Non
         return 0, {}, {"error": str(e)}
 
 
-def discover_cn_locations(token: str, isp_hint: str, probes_per_ip: int) -> Tuple[List[Dict], int]:
-    """Query active Globalping probes in China; honor ISP preference if online."""
+ISP_ALIASES = {
+    "telecom": ("chinanet", "china telecom", "4134", "4809", "23650"),
+    "ct": ("chinanet", "china telecom", "4134", "4809", "23650"),
+    "电信": ("chinanet", "china telecom", "4134", "4809", "23650"),
+    "unicom": ("unicom", "4837", "17621", "4808", "9929"),
+    "cu": ("unicom", "4837", "17621", "4808", "9929"),
+    "联通": ("unicom", "4837", "17621", "4808", "9929"),
+    "mobile": ("mobile", "9808", "56040", "56041", "56045", "56046", "56048", "24445"),
+    "cm": ("mobile", "9808", "56040", "56041", "56045", "56046", "56048", "24445"),
+    "cmcc": ("mobile", "9808", "56040", "56041", "56045", "56046", "56048", "24445"),
+    "移动": ("mobile", "9808", "56040", "56041", "56045", "56046", "56048", "24445"),
+}
+
+
+def match_isp(loc: Dict, isp_hint: str) -> bool:
+    if not isp_hint:
+        return True
+    net = str(loc.get("network", "")).lower()
+    asn = str(loc.get("asn", "")).lower()
+    tokens = [t.strip().lower() for t in re.split(r"[,，;；|]+", isp_hint) if t.strip()]
+    for t in tokens:
+        t_clean = t[2:] if t.startswith("as") and t[2:].isdigit() else t
+        if t_clean in ISP_ALIASES:
+            if any(k in net or asn == k for k in ISP_ALIASES[t_clean]):
+                return True
+        elif t_clean.isdigit() and asn == t_clean:
+            return True
+        elif t in net:
+            return True
+    return False
+
+
+def match_cities(loc: Dict, cities_hint: str) -> bool:
+    if not cities_hint:
+        return True
+    city = str(loc.get("city", "")).lower()
+    wanted = [c.strip().lower() for c in re.split(r"[,，;；|]+", cities_hint) if c.strip()]
+    return any(w == city or w in city for w in wanted)
+
+
+def discover_cn_locations(
+    token: str,
+    isp_hint: str,
+    cities_hint: str,
+    eyeball_only: bool,
+    probes_per_ip: int,
+) -> Tuple[List[Dict], int]:
+    """Query active Globalping CN probes; prioritize eyeball-network (家宽), cities, and ISP/ASN."""
     status, _, data = gp_request("GET", "/probes", token, timeout=15)
     if status != 200 or not isinstance(data, list):
         return [], 0
     cn_probes = [p for p in data if (p.get("location") or {}).get("country") == "CN"]
     if not cn_probes:
         return [], 0
-    limit = min(probes_per_ip, len(cn_probes))
-    if isp_hint:
-        matched = [
-            p for p in cn_probes
-            if isp_hint.lower() in str((p.get("location") or {}).get("network", "")).lower()
-        ]
-        if matched:
-            log(f"Globalping: found {len(cn_probes)} CN probes ({len(matched)} matching '{isp_hint}')")
-            return [{"country": "CN", "network": matched[0]["location"]["network"], "limit": min(limit, len(matched))}], len(cn_probes)
-    log(f"Globalping: found {len(cn_probes)} active CN probes (using {limit} per IP)")
-    return [{"country": "CN", "limit": limit}], len(cn_probes)
+
+    def filter_pool(use_city: bool, use_isp: bool, use_eyeball: bool) -> List[Dict]:
+        out = []
+        for p in cn_probes:
+            loc = p.get("location") or {}
+            tags = p.get("tags") or []
+            if use_eyeball and "eyeball-network" not in tags:
+                continue
+            if use_city and not match_cities(loc, cities_hint):
+                continue
+            if use_isp and not match_isp(loc, isp_hint):
+                continue
+            out.append(p)
+        return out
+
+    # Progressive matching: exact (city+isp+eyeball) -> relax eyeball -> relax city -> relax isp -> all eyeball -> all CN
+    matched: List[Dict] = []
+    mode_desc = "all CN"
+    for use_c, use_i, use_e, desc in [
+        (bool(cities_hint), bool(isp_hint), eyeball_only, "city+isp+eyeball"),
+        (bool(cities_hint), bool(isp_hint), False, "city+isp"),
+        (False, bool(isp_hint), eyeball_only, "isp+eyeball"),
+        (bool(cities_hint), False, eyeball_only, "city+eyeball"),
+        (False, bool(isp_hint), False, "isp"),
+        (bool(cities_hint), False, False, "city"),
+        (False, False, eyeball_only, "CN eyeball"),
+        (False, False, False, "all CN"),
+    ]:
+        cand = filter_pool(use_c, use_i, use_e)
+        if cand:
+            matched = cand
+            mode_desc = desc
+            break
+
+    # Pick up to probes_per_ip distinct (city, asn) slots for geographic + routing diversity
+    picked: List[Dict] = []
+    seen_slots: Set[Tuple[str, int]] = set()
+    random.shuffle(matched)
+    for p in matched:
+        loc = p.get("location") or {}
+        slot = (str(loc.get("city", "")), int(loc.get("asn") or 0))
+        if slot in seen_slots:
+            continue
+        seen_slots.add(slot)
+        picked.append(p)
+        if len(picked) >= probes_per_ip:
+            break
+    if not picked:
+        picked = matched[:probes_per_ip]
+
+    locations: List[Dict] = []
+    chosen_desc: List[str] = []
+    for p in picked:
+        loc = p.get("location") or {}
+        tags = p.get("tags") or []
+        spec: Dict = {"country": "CN", "limit": 1}
+        if loc.get("city"):
+            spec["city"] = loc["city"]
+        if loc.get("asn"):
+            spec["asn"] = int(loc["asn"])
+        if "eyeball-network" in tags:
+            spec["tags"] = ["eyeball-network"]
+        locations.append(spec)
+        chosen_desc.append(f"{loc.get('city','?')}/AS{loc.get('asn','?')}({'家宽' if 'eyeball-network' in tags else '机房'})")
+
+    log(f"Globalping: {len(cn_probes)} CN online -> matched {len(matched)} [{mode_desc}], using {len(locations)} probe(s): {', '.join(chosen_desc)}")
+    return locations, len(cn_probes)
 
 
 def run_single_globalping(ip_str: str, locations: List[Dict], token: str) -> Tuple[Optional[Dict], Optional[int]]:
@@ -378,18 +480,22 @@ async def stage2_globalping_refine(
     items: List[Dict],
     token: str,
     isp_hint: str,
+    cities_hint: str,
+    eyeball_only: bool,
     probes_per_ip: int,
     max_budget: int,
     hot_colos: Set[str],
     secondary_colos: Set[str],
 ) -> Tuple[List[Dict], List[str]]:
     """Select top diverse IPv4 candidates within credit budget and measure from CN probes."""
-    locations, online_cn = await asyncio.to_thread(discover_cn_locations, token, isp_hint, probes_per_ip)
+    locations, online_cn = await asyncio.to_thread(
+        discover_cn_locations, token, isp_hint, cities_hint, eyeball_only, probes_per_ip
+    )
     if not locations or online_cn == 0:
         log("Globalping: no active CN probes available right now -> gracefully keeping Stage 1 results.")
         return items, []
 
-    actual_probes = locations[0].get("limit", probes_per_ip)
+    actual_probes = sum(int(loc.get("limit", 1)) for loc in locations)
     max_ips = max(10, max_budget // max(1, actual_probes))
 
     # Build a balanced shortlist for CN testing: prioritize pinned, hot colos, CF v4, secondary colos
@@ -742,8 +848,10 @@ async def main() -> int:
     enable_gp = os.environ.get("ENABLE_GLOBALPING", "auto").strip().lower()
     gp_token = os.environ.get("GLOBALPING_TOKEN", "").strip()
     gp_isp = os.environ.get("GLOBALPING_ISP", "").strip()
+    gp_cities = os.environ.get("GLOBALPING_CITIES", "").strip()
+    gp_eyeball = os.environ.get("GLOBALPING_EYEBALL_ONLY", "true").strip().lower() != "false"
     gp_budget = int(os.environ.get("MAX_GLOBALPING_BUDGET", str(quotas.get("globalping_max_budget", 220))))
-    gp_probes = int(quotas.get("globalping_probes_per_ip", 2))
+    gp_probes = int(os.environ.get("GLOBALPING_PROBES_PER_IP", str(quotas.get("globalping_probes_per_ip", 2))))
 
     should_run_gp = (enable_gp == "true") or (enable_gp == "auto" and bool(gp_token))
     if should_run_gp and not os.environ.get("DRY_RUN_SKIP_GP"):
@@ -751,6 +859,8 @@ async def main() -> int:
             all_passed,
             token=gp_token,
             isp_hint=gp_isp,
+            cities_hint=gp_cities,
+            eyeball_only=gp_eyeball,
             probes_per_ip=gp_probes,
             max_budget=gp_budget,
             hot_colos=set(quotas.get("hot_colos", [])),
