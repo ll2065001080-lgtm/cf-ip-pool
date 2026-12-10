@@ -1,1 +1,60 @@
+name: Update Cloudflare Multi-ASN IP Pool
 
+on:
+  schedule:
+    # 北京时间晚高峰 19:15 - 23:15 每小时更新一次（UTC 11-15，错开整点排队高峰）
+    - cron: '15 11-15 * * *'
+    # 北京时间平时 03:15 / 08:15 / 12:15 / 16:15 常规更新（UTC 19, 0, 4, 8）
+    - cron: '15 0,4,8,19 * * *'
+  workflow_dispatch:
+    inputs:
+      enable_globalping:
+        description: '启用 Globalping 中国大陆 TCP 443 精筛 (auto/true/false)'
+        required: false
+        default: 'auto'
+      isp_hint:
+        description: '可选：国内运营商偏好 (如 China Telecom / China Unicom / China Mobile)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cf-pool-update
+  cancel-in-progress: true
+
+jobs:
+  update-pool:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Run Multi-ASN IP Scrubber & Globalping Refiner
+        env:
+          GLOBALPING_TOKEN: ${{ secrets.GLOBALPING_TOKEN }}
+          GLOBALPING_ISP: ${{ github.event.inputs.isp_hint || vars.GLOBALPING_ISP || '' }}
+          ENABLE_GLOBALPING: ${{ github.event.inputs.enable_globalping || 'auto' }}
+          MAX_GLOBALPING_BUDGET: ${{ vars.MAX_GLOBALPING_BUDGET || '220' }}
+        run: python3 scripts/update_cf_pool.py
+
+      - name: Commit updated pool
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pool/cf_ips.txt pool/cf_ips.json pool/blacklist.json
+          if git diff --cached --quiet; then
+            echo "No pool changes to commit."
+            exit 0
+          fi
+          COUNT=$(wc -l < pool/cf_ips.txt || echo 0)
+          git commit -m "chore(pool): update CF multi-ASN pool (${COUNT} endpoints) [skip ci]"
+          git push
