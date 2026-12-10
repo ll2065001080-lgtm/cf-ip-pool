@@ -2,10 +2,10 @@
 """
 Cloudflare Multi-ASN & Multi-Colo IP Pool Scrubber (Zero external dependencies)
 Pipeline:
-  Stage 0: Aggregate curated auto-optimized ProxyIP / CF-v4 / CF-v6 feeds (CIDR sampling as fallback only)
+  Stage 0: Carry forward active/peak-stable IPs (pool/history.json) + aggregate curated feeds (max-weight dedup)
   Stage 1: High-concurrency 443 TLS SNI (speed.cloudflare.com) -> /cdn-cgi/trace verification & colo extraction
-  Stage 2: Optional Globalping China (CN) TCP-443 refinement (loss + RTT ranking, automatic graceful fallback)
-  Stage 3: Stratified selection (4-5/hot colo, 1-2/secondary colo, distinct /16 & /20 & /48) + 48h blacklist cooldown
+  Stage 2: Multi-token Globalping CN per-ISP TCP-443 refinement (CT/CU/CM independent 0%-loss & RTT judgment)
+  Stage 3: 4-quadrant balanced selection + peak-hour stability scoring + interleaved output + anomaly guard
 """
 
 import asyncio
@@ -14,14 +14,14 @@ import json
 import os
 import random
 import re
-import socket
 import ssl
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
@@ -31,12 +31,12 @@ POOL_DIR = ROOT / "pool"
 OUT_TXT = POOL_DIR / "cf_ips.txt"
 OUT_JSON = POOL_DIR / "cf_ips.json"
 BLACKLIST_PATH = POOL_DIR / "blacklist.json"
+HISTORY_PATH = POOL_DIR / "history.json"
 
 PROBE_SNI = "speed.cloudflare.com"
 PROBE_PATH = "/cdn-cgi/trace"
-USER_AGENT = "Mozilla/5.0 CF-MultiASN-Pool/6.0"
+USER_AGENT = "Mozilla/5.0 CF-MultiASN-Pool/6.2"
 
-# Official Cloudflare AS13335 CIDRs (used to separate third-party ProxyIPs from CF Anycast)
 CF_V4_NETS = [
     ipaddress.ip_network(c)
     for c in [
@@ -59,10 +59,29 @@ V4_PORT_RE = re.compile(r'^(\d{1,3}(?:\.\d{1,3}){3})(?::(\d+))?$')
 V6_BRACKET_RE = re.compile(r'^\[([0-9A-Fa-f:]+)\](?::(\d+))?$')
 V6_BARE_RE = re.compile(r'^([0-9A-Fa-f:]+)$')
 
+ISP_ALIASES = {
+    "telecom": ("chinanet", "china telecom", "4134", "4809", "23650"),
+    "ct": ("chinanet", "china telecom", "4134", "4809", "23650"),
+    "电信": ("chinanet", "china telecom", "4134", "4809", "23650"),
+    "unicom": ("unicom", "4837", "17621", "4808", "9929"),
+    "cu": ("unicom", "4837", "17621", "4808", "9929"),
+    "联通": ("unicom", "4837", "17621", "4808", "9929"),
+    "mobile": ("mobile", "9808", "56040", "56041", "56045", "56046", "56048", "24445"),
+    "cm": ("mobile", "9808", "56040", "56041", "56045", "56046", "56048", "24445"),
+    "cmcc": ("mobile", "9808", "56040", "56041", "56045", "56046", "56048", "24445"),
+    "移动": ("mobile", "9808", "56040", "56041", "56045", "56046", "56048", "24445"),
+}
+
 
 def log(msg: str) -> None:
     ts = datetime.now(timezone.utc).strftime("%H:%M:%S")
     print(f"[{ts}] {msg}", flush=True)
+
+
+def is_bjt_peak_hour() -> bool:
+    """Beijing Time 19:00 - 23:59 is China international egress peak congestion window."""
+    bjt = datetime.now(timezone.utc) + timedelta(hours=8)
+    return 19 <= bjt.hour <= 23
 
 
 def is_valid_public_ip(ip_str: str) -> Optional[ipaddress._BaseAddress]:
@@ -81,13 +100,49 @@ def classify_ip(ip_obj: ipaddress._BaseAddress) -> str:
     return "cf4" if any(ip_obj in n for n in CF_V4_NETS) else "proxy"
 
 
-def subnet_key(ip_obj: ipaddress._BaseAddress, kind: str) -> str:
+def subnet_key(ip_obj: ipaddress._BaseAddress, kind: str, prefix_override: int = 0) -> str:
     if ip_obj.version == 6:
         net = ipaddress.ip_network(f"{ip_obj}/48", strict=False)
         return str(net.network_address) + "/48"
-    prefix = 20 if kind == "cf4" else 16
+    prefix = prefix_override if prefix_override else (20 if kind == "cf4" else 16)
     net = ipaddress.ip_network(f"{ip_obj}/{prefix}", strict=False)
     return f"{net.network_address}/{prefix}"
+
+
+def classify_probe_isp(probe: Dict) -> str:
+    net = str(probe.get("network", "")).lower()
+    asn = str(probe.get("asn", "")).lower()
+    if any(k in net or asn == k for k in ISP_ALIASES["电信"]):
+        return "电信"
+    if any(k in net or asn == k for k in ISP_ALIASES["联通"]):
+        return "联通"
+    if any(k in net or asn == k for k in ISP_ALIASES["移动"]):
+        return "移动"
+    return "其他"
+
+
+def format_isp_badge(isps: List[str]) -> str:
+    s = set(isps)
+    ordered = [x for x in ("电信", "联通", "移动") if x in s]
+    if len(ordered) == 3:
+        return "三网"
+    if ordered:
+        return "".join(ordered)
+    return ""
+
+
+def region_max_rtt(item: Dict, quotas: Dict) -> float:
+    kind = item.get("kind", "")
+    if kind in ("cf4", "cf6", "proxy6"):
+        return float(quotas.get("max_rtt_cf_ms", 220))
+    colo = item.get("colo", "")
+    asia_set = set(quotas.get("jpkr_colos", [])) | set(quotas.get("asia_sub_colos", []))
+    uswest_set = set(quotas.get("uswest_colos", ["SJC", "LAX", "SEA"]))
+    if colo in asia_set:
+        return float(quotas.get("max_rtt_asia_ms", 220))
+    if colo in uswest_set:
+        return float(quotas.get("max_rtt_uswest_ms", 240))
+    return float(quotas.get("max_rtt_other_ms", 280))
 
 
 def fetch_text(url: str, timeout: int = 12) -> str:
@@ -98,7 +153,6 @@ def fetch_text(url: str, timeout: int = 12) -> str:
 
 
 def parse_feed_ips(text: str, allow_v4: bool = True, allow_v6: bool = True) -> List[Tuple[str, str]]:
-    """Extract valid public IPs (port 443 or omitted port only) with optional inline #comment hint."""
     found: List[Tuple[str, str]] = []
     seen: Set[str] = set()
     for line in text.splitlines():
@@ -131,7 +185,6 @@ def parse_feed_ips(text: str, allow_v4: bool = True, allow_v6: bool = True) -> L
                         ip_str = m4.group(1)
                 elif allow_v6 and ":" in tok and V6_BARE_RE.match(tok):
                     ip_str = tok
-
             if not ip_str:
                 continue
             obj = is_valid_public_ip(ip_str)
@@ -144,19 +197,17 @@ def parse_feed_ips(text: str, allow_v4: bool = True, allow_v6: bool = True) -> L
     return found
 
 
-def sample_diverse_from_list(entries: List[Tuple[str, str]], cap: int, kind_hint: str) -> List[Tuple[str, str]]:
-    """When a bulk feed has thousands of IPs, sample evenly across /16 (or /20) subnets."""
+def sample_diverse_from_list(entries: List[Tuple[str, str]], cap: int, granularity: int = 0) -> List[Tuple[str, str]]:
     if cap <= 0 or len(entries) <= cap:
         return entries
     buckets: Dict[str, List[Tuple[str, str]]] = defaultdict(list)
     for ip_str, hint in entries:
         obj = ipaddress.ip_address(ip_str)
-        k = subnet_key(obj, classify_ip(obj))
+        k = subnet_key(obj, classify_ip(obj), granularity)
         buckets[k].append((ip_str, hint))
     keys = list(buckets.keys())
     random.shuffle(keys)
     picked: List[Tuple[str, str]] = []
-    # Round-robin 1 per subnet first for maximum ASN diversity
     idx = 0
     while len(picked) < cap and keys:
         next_keys = []
@@ -186,16 +237,64 @@ def load_blacklist(hours: int) -> Dict[str, float]:
 
 def save_blacklist(bl: Dict[str, float]) -> None:
     POOL_DIR.mkdir(parents=True, exist_ok=True)
-    # Keep file bounded
     items = sorted(bl.items(), key=lambda kv: kv[1], reverse=True)[:5000]
     BLACKLIST_PATH.write_text(json.dumps(dict(items), indent=2) + "\n", encoding="utf-8")
 
 
+def load_history(days: int) -> Dict[str, Dict]:
+    """Load rolling active & peak-stable IP history (falls back to previous cf_ips.json on first upgrade)."""
+    cutoff = time.time() - days * 86400
+    hist: Dict[str, Dict] = {}
+    if HISTORY_PATH.exists():
+        try:
+            raw = json.loads(HISTORY_PATH.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                for ip_s, meta in raw.items():
+                    if isinstance(meta, dict) and float(meta.get("last_good", 0)) > cutoff:
+                        hist[ip_s] = meta
+        except Exception:
+            pass
+    # Seed from existing active pool if not already tracked
+    if OUT_JSON.exists():
+        try:
+            prev = json.loads(OUT_JSON.read_text(encoding="utf-8"))
+            now_ts = time.time()
+            for node in (prev.get("nodes") or []):
+                ip_s = str(node.get("ip", "")).strip()
+                if ip_s and ip_s not in hist:
+                    hist[ip_s] = {
+                        "pass_streak": 1,
+                        "peak_passes": 0,
+                        "total_passes": 1,
+                        "last_good": now_ts,
+                        "active": True,
+                    }
+        except Exception:
+            pass
+    return hist
+
+
+def save_history(hist: Dict[str, Dict]) -> None:
+    POOL_DIR.mkdir(parents=True, exist_ok=True)
+    # Keep top 400 most recent / reliable historical winners
+    items = sorted(
+        hist.items(),
+        key=lambda kv: (kv[1].get("active", False), kv[1].get("peak_passes", 0), kv[1].get("pass_streak", 0), kv[1].get("last_good", 0)),
+        reverse=True,
+    )[:400]
+    HISTORY_PATH.write_text(json.dumps(dict(items), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def load_prev_pool_count() -> int:
+    if not OUT_JSON.exists():
+        return 0
+    try:
+        return int(json.loads(OUT_JSON.read_text(encoding="utf-8")).get("count", 0))
+    except Exception:
+        return 0
+
+
 async def probe_cf_trace(ip_str: str, timeout: float = 3.5) -> Optional[Dict]:
-    """
-    Zero-privacy Cloudflare 443 TLS SNI probe:
-    Connects to (ip, 443) with SNI speed.cloudflare.com and verifies /cdn-cgi/trace contains fl= and colo=.
-    """
     ctx = ssl.create_default_context()
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
@@ -243,8 +342,7 @@ async def probe_cf_trace(ip_str: str, timeout: float = 3.5) -> Optional[Dict]:
 
 
 async def detect_runner_ipv6() -> bool:
-    res = await probe_cf_trace("2606:4700:4700::1111", timeout=3.0)
-    return res is not None
+    return (await probe_cf_trace("2606:4700:4700::1111", timeout=3.0)) is not None
 
 
 async def stage1_verify(candidates: Dict[str, Dict], concurrency: int = 80) -> Tuple[List[Dict], List[str]]:
@@ -267,13 +365,77 @@ async def stage1_verify(candidates: Dict[str, Dict], concurrency: int = 80) -> T
     return passed, failed
 
 
-# ==================== Stage 2: Globalping China TCP-443 Refinement ====================
+# ==================== Multi-Token Globalping Pool & Stage 2 ====================
+class GlobalpingTokenPool:
+    """Thread-safe multi-account token rotation & automatic rate-limit failover."""
+
+    def __init__(self, tokens: List[str], min_reserve: int = 12):
+        self._lock = threading.Lock()
+        self._min_reserve = min_reserve
+        self._entries = [{"token": t, "exhausted": False, "remaining": 500} for t in tokens]
+        self._idx = 0
+
+    @property
+    def count(self) -> int:
+        return len(self._entries)
+
+    def first_token(self) -> str:
+        return self._entries[0]["token"] if self._entries else ""
+
+    def acquire(self) -> Optional[Tuple[int, str]]:
+        with self._lock:
+            n = len(self._entries)
+            if n == 0:
+                return None
+            for _ in range(n):
+                i = self._idx % n
+                self._idx += 1
+                e = self._entries[i]
+                if not e["exhausted"]:
+                    return i, e["token"]
+            return None
+
+    def report(self, slot_idx: int, remaining: Optional[int], hit_429: bool = False) -> None:
+        with self._lock:
+            if slot_idx < 0 or slot_idx >= len(self._entries):
+                return
+            e = self._entries[slot_idx]
+            if hit_429:
+                e["exhausted"] = True
+                e["remaining"] = 0
+                return
+            if remaining is not None:
+                e["remaining"] = remaining
+                if remaining < self._min_reserve:
+                    e["exhausted"] = True
+
+    def all_exhausted(self) -> bool:
+        with self._lock:
+            return all(e["exhausted"] for e in self._entries) if self._entries else True
+
+
+def parse_globalping_tokens() -> List[str]:
+    """Collect tokens from GLOBALPING_TOKEN (supports comma/newline list), GLOBALPING_TOKEN_2, GLOBALPING_TOKEN_3..."""
+    raw_vars = [
+        os.environ.get("GLOBALPING_TOKEN", ""),
+        os.environ.get("GLOBALPING_TOKEN_2", ""),
+        os.environ.get("GLOBALPING_TOKEN_3", ""),
+        os.environ.get("GLOBALPING_TOKEN_4", ""),
+    ]
+    tokens: List[str] = []
+    seen: Set[str] = set()
+    for val in raw_vars:
+        for tok in re.split(r"[\s,，;；]+", val.strip()):
+            tok = tok.strip()
+            if tok and tok not in seen:
+                seen.add(tok)
+                tokens.append(tok)
+    return tokens
+
+
 def gp_request(method: str, path: str, token: str, payload: Optional[Dict] = None, timeout: int = 15) -> Tuple[int, Dict, Dict]:
     url = f"https://api.globalping.io/v1{path}"
-    headers = {
-        "User-Agent": USER_AGENT,
-        "Accept": "application/json",
-    }
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     body = None
@@ -295,20 +457,6 @@ def gp_request(method: str, path: str, token: str, payload: Optional[Dict] = Non
         return e.code, hdrs, data
     except Exception as e:
         return 0, {}, {"error": str(e)}
-
-
-ISP_ALIASES = {
-    "telecom": ("chinanet", "china telecom", "4134", "4809", "23650"),
-    "ct": ("chinanet", "china telecom", "4134", "4809", "23650"),
-    "电信": ("chinanet", "china telecom", "4134", "4809", "23650"),
-    "unicom": ("unicom", "4837", "17621", "4808", "9929"),
-    "cu": ("unicom", "4837", "17621", "4808", "9929"),
-    "联通": ("unicom", "4837", "17621", "4808", "9929"),
-    "mobile": ("mobile", "9808", "56040", "56041", "56045", "56046", "56048", "24445"),
-    "cm": ("mobile", "9808", "56040", "56041", "56045", "56046", "56048", "24445"),
-    "cmcc": ("mobile", "9808", "56040", "56041", "56045", "56046", "56048", "24445"),
-    "移动": ("mobile", "9808", "56040", "56041", "56045", "56046", "56048", "24445"),
-}
 
 
 def match_isp(loc: Dict, isp_hint: str) -> bool:
@@ -344,7 +492,6 @@ def discover_cn_locations(
     eyeball_only: bool,
     probes_per_ip: int,
 ) -> Tuple[List[Dict], int]:
-    """Query active Globalping CN probes; prioritize eyeball-network (家宽), cities, and ISP/ASN."""
     status, _, data = gp_request("GET", "/probes", token, timeout=15)
     if status != 200 or not isinstance(data, list):
         return [], 0
@@ -366,7 +513,6 @@ def discover_cn_locations(
             out.append(p)
         return out
 
-    # Progressive matching: exact (city+isp+eyeball) -> relax eyeball -> relax city -> relax isp -> all eyeball -> all CN
     matched: List[Dict] = []
     mode_desc = "all CN"
     for use_c, use_i, use_e, desc in [
@@ -385,19 +531,25 @@ def discover_cn_locations(
             mode_desc = desc
             break
 
-    # Pick up to probes_per_ip distinct (city, asn) slots for geographic + routing diversity
     picked: List[Dict] = []
+    seen_isps: Set[str] = set()
     seen_slots: Set[Tuple[str, int]] = set()
     random.shuffle(matched)
-    for p in matched:
-        loc = p.get("location") or {}
-        slot = (str(loc.get("city", "")), int(loc.get("asn") or 0))
-        if slot in seen_slots:
-            continue
-        seen_slots.add(slot)
-        picked.append(p)
-        if len(picked) >= probes_per_ip:
-            break
+
+    for pass_num in (1, 2):
+        for p in matched:
+            if len(picked) >= probes_per_ip:
+                break
+            loc = p.get("location") or {}
+            isp_lbl = classify_probe_isp(loc)
+            slot = (str(loc.get("city", "")), int(loc.get("asn") or 0))
+            if slot in seen_slots:
+                continue
+            if pass_num == 1 and isp_lbl in seen_isps:
+                continue
+            seen_slots.add(slot)
+            seen_isps.add(isp_lbl)
+            picked.append(p)
     if not picked:
         picked = matched[:probes_per_ip]
 
@@ -406,6 +558,7 @@ def discover_cn_locations(
     for p in picked:
         loc = p.get("location") or {}
         tags = p.get("tags") or []
+        isp_lbl = classify_probe_isp(loc)
         spec: Dict = {"country": "CN", "limit": 1}
         if loc.get("city"):
             spec["city"] = loc["city"]
@@ -414,159 +567,215 @@ def discover_cn_locations(
         if "eyeball-network" in tags:
             spec["tags"] = ["eyeball-network"]
         locations.append(spec)
-        chosen_desc.append(f"{loc.get('city','?')}/AS{loc.get('asn','?')}({'家宽' if 'eyeball-network' in tags else '机房'})")
+        chosen_desc.append(f"{loc.get('city','?')}/{isp_lbl}/AS{loc.get('asn','?')}({'家宽' if 'eyeball-network' in tags else '机房'})")
 
     log(f"Globalping: {len(cn_probes)} CN online -> matched {len(matched)} [{mode_desc}], using {len(locations)} probe(s): {', '.join(chosen_desc)}")
     return locations, len(cn_probes)
 
 
-def run_single_globalping(ip_str: str, locations: List[Dict], token: str) -> Tuple[Optional[Dict], Optional[int]]:
-    """Run TCP-443 ping from China probes and return {cn_loss, cn_rtt_ms, cn_probes} + remaining quota."""
+def run_single_globalping(ip_str: str, locations: List[Dict], token_pool: GlobalpingTokenPool) -> Optional[Dict]:
+    """Dispatch TCP-443 measurement using next healthy token in pool (auto-retry on 429 with another token)."""
     payload = {
         "type": "ping",
         "target": ip_str,
         "locations": locations,
-        "measurementOptions": {
-            "protocol": "TCP",
-            "port": 443,
-            "packets": 3,
-        },
+        "measurementOptions": {"protocol": "TCP", "port": 443, "packets": 3},
     }
-    status, hdrs, data = gp_request("POST", "/measurements", token, payload=payload, timeout=15)
-    rem = None
-    if "x-ratelimit-remaining" in hdrs:
-        try:
-            rem = int(hdrs["x-ratelimit-remaining"])
-        except ValueError:
-            pass
-    if status == 429:
-        return {"rate_limited": True}, 0
-    if status not in (200, 202) or "id" not in data:
-        return None, rem
+    mid = None
+    used_token = ""
+    for _ in range(max(1, token_pool.count)):
+        acq = token_pool.acquire()
+        if acq is None:
+            return {"rate_limited": True}
+        slot_idx, tok = acq
+        status, hdrs, data = gp_request("POST", "/measurements", tok, payload=payload, timeout=15)
+        rem = None
+        if "x-ratelimit-remaining" in hdrs:
+            try:
+                rem = int(hdrs["x-ratelimit-remaining"])
+            except ValueError:
+                pass
+        if status == 429:
+            token_pool.report(slot_idx, 0, hit_429=True)
+            continue
+        token_pool.report(slot_idx, rem, hit_429=False)
+        if status in (200, 202) and "id" in data:
+            mid = data["id"]
+            used_token = tok
+            break
+        return None
 
-    mid = data["id"]
+    if not mid:
+        return {"rate_limited": True} if token_pool.all_exhausted() else None
+
     for _ in range(12):
         time.sleep(1.2)
-        st2, _, res = gp_request("GET", f"/measurements/{mid}", token, timeout=15)
+        st2, _, res = gp_request("GET", f"/measurements/{mid}", used_token, timeout=15)
         if st2 != 200:
             continue
         if res.get("status") != "in-progress":
             results = res.get("results") or []
             if not results:
-                return None, rem
-            losses = []
-            rtts = []
+                return None
+            isp_stats: Dict[str, Dict] = {}
+            all_losses: List[float] = []
             for r in results:
+                probe = r.get("probe") or {}
+                isp_lbl = classify_probe_isp(probe)
                 stats = (r.get("result") or {}).get("stats") or {}
-                loss = stats.get("loss")
-                avg = stats.get("avg")
-                if loss is not None:
-                    losses.append(float(loss) / 100.0)
-                else:
-                    losses.append(1.0)
-                if avg is not None and float(avg) > 0:
-                    rtts.append(float(avg))
-            avg_loss = sum(losses) / len(losses) if losses else 1.0
-            avg_rtt = round(sum(rtts) / len(rtts), 1) if rtts else 9999.0
+                loss = float(stats["loss"]) / 100.0 if stats.get("loss") is not None else 1.0
+                avg = float(stats["avg"]) if stats.get("avg") is not None and float(stats["avg"]) > 0 else 9999.0
+                all_losses.append(loss)
+                prev = isp_stats.get(isp_lbl)
+                if prev is None or (loss, avg) < (prev["loss"], prev["rtt"]):
+                    isp_stats[isp_lbl] = {"loss": round(loss, 3), "rtt": round(avg, 1)}
+            avg_loss = sum(all_losses) / len(all_losses) if all_losses else 1.0
             return {
                 "cn_loss": round(avg_loss, 3),
-                "cn_rtt_ms": avg_rtt,
+                "isp_stats": isp_stats,
                 "cn_probes": len(results),
-            }, rem
-    return None, rem
+            }
+    return None
+
+
+def evaluate_isp_quality(item: Dict, quotas: Dict) -> None:
+    isp_stats = item.get("isp_stats")
+    if not isp_stats:
+        return
+    max_rtt = region_max_rtt(item, quotas)
+    good_isps: List[str] = []
+    good_rtts: Dict[str, float] = {}
+    for isp_lbl in ("电信", "联通", "移动", "其他"):
+        st = isp_stats.get(isp_lbl)
+        if not st:
+            continue
+        if st["loss"] <= 0.01 and st["rtt"] <= max_rtt:
+            good_isps.append(isp_lbl)
+            good_rtts[isp_lbl] = st["rtt"]
+    item["good_isps"] = good_isps
+    item["isp_rtts"] = good_rtts
+    if good_rtts:
+        item["cn_rtt_ms"] = round(sum(good_rtts.values()) / len(good_rtts), 1)
+    else:
+        valid_rtts = [st["rtt"] for st in isp_stats.values() if st["loss"] < 0.99 and st["rtt"] < 9000]
+        item["cn_rtt_ms"] = round(min(valid_rtts), 1) if valid_rtts else 9999.0
 
 
 async def stage2_globalping_refine(
     items: List[Dict],
-    token: str,
+    token_pool: GlobalpingTokenPool,
     isp_hint: str,
     cities_hint: str,
     eyeball_only: bool,
     probes_per_ip: int,
     max_budget: int,
-    hot_colos: Set[str],
-    secondary_colos: Set[str],
+    quotas: Dict,
 ) -> Tuple[List[Dict], List[str]]:
-    """Select top diverse IPv4 candidates within credit budget and measure from CN probes."""
     locations, online_cn = await asyncio.to_thread(
-        discover_cn_locations, token, isp_hint, cities_hint, eyeball_only, probes_per_ip
+        discover_cn_locations, token_pool.first_token(), isp_hint, cities_hint, eyeball_only, probes_per_ip
     )
     if not locations or online_cn == 0:
-        log("Globalping: no active CN probes available right now -> gracefully keeping Stage 1 results.")
+        log("Globalping: no active CN probes available -> gracefully keeping Stage 1 results.")
         return items, []
 
     actual_probes = sum(int(loc.get("limit", 1)) for loc in locations)
-    max_ips = max(10, max_budget // max(1, actual_probes))
+    max_ips = max(12, max_budget // max(1, actual_probes))
 
-    # Build a balanced shortlist for CN testing: prioritize pinned, hot colos, CF v4, CF v6, secondary colos
+    uswest = set(quotas.get("uswest_colos", ["SJC", "LAX", "SEA"]))
+    jpkr = set(quotas.get("jpkr_colos", ["NRT", "KIX", "ICN"]))
+    asia_sub = set(quotas.get("asia_sub_colos", ["HKG", "TPE", "SIN", "MFM", "KUL", "BKK"]))
+    secondary = set(quotas.get("secondary_colos", []))
+
     v4_items = [x for x in items if x["kind"] in ("proxy", "cf4")]
     v6_items = [x for x in items if x["kind"] not in ("proxy", "cf4")]
 
-    # Deduplicate shortlist by subnet first so we don't spend credits on twin IPs in same /16 or /48
-    def shortlist_score(x: Dict) -> Tuple:
-        tier = 0 if x.get("pinned") else (1 if x["kind"] == "proxy" and x["colo"] in hot_colos else (2 if x["kind"] == "cf4" else (3 if x["colo"] in secondary_colos else 4)))
-        return (tier, -x.get("weight", 1), x.get("runner_rtt_ms", 999.0))
+    # Priority 0: Pinned + Active/Peak-Stable History carry-over (re-verify every round so good IPs never vanish!)
+    carry_pool = sorted(
+        [x for x in items if x.get("pinned") or x.get("hist_active") or x.get("peak_passes", 0) > 0],
+        key=lambda x: (0 if x.get("pinned") else 1, -x.get("peak_passes", 0), -x.get("pass_streak", 0)),
+    )
+    # Cap carry-over to <=45% of shortlist so there is ALWAYS plenty of room to explore fresh candidates
+    carry_cap = min(len(carry_pool), max(15, int(max_ips * 0.45)))
+    shortlist: List[Dict] = carry_pool[:carry_cap]
+    chosen_ips: Set[str] = {x["ip"] for x in shortlist}
 
-    # Reserve ~16% of IP slots (up to 24 distinct /48 subnets) for real CN IPv6 TCP-443 probing
-    v6_slots = min(len(v6_items), max(6, min(24, max_ips // 6))) if v6_items else 0
-    v4_slots = max(10, max_ips - v6_slots)
+    def pick_diverse(pool: List[Dict], limit: int, per_colo_cap: int = 999, use_sub24: bool = False) -> List[Dict]:
+        pool_sorted = sorted(
+            [x for x in pool if x["ip"] not in chosen_ips],
+            key=lambda x: (-x.get("pass_streak", 0), -x.get("weight", 1), x.get("runner_rtt_ms", 999.0)),
+        )
+        out: List[Dict] = []
+        seen_sub: Set[str] = set()
+        per_colo: Dict[str, int] = defaultdict(int)
+        for x in pool_sorted:
+            if len(out) >= limit:
+                break
+            c = x.get("colo", "")
+            if per_colo[c] >= per_colo_cap:
+                continue
+            sk = x["subnet24"] if use_sub24 else x["subnet"]
+            if sk in seen_sub:
+                continue
+            seen_sub.add(sk)
+            per_colo[c] += 1
+            chosen_ips.add(x["ip"])
+            out.append(x)
+        return out
 
-    v4_sorted = sorted(v4_items, key=shortlist_score)
-    shortlist: List[Dict] = []
-    seen_sub: Set[str] = set()
-    # Pass 1: unique IPv4 subnets
-    for x in v4_sorted:
-        if len(shortlist) >= v4_slots:
+    # Balanced 4-Quadrant Exploration Budget for remaining slots
+    rem_slots = max(12, max_ips - len(shortlist))
+    uswest_pool = [x for x in v4_items if x["kind"] == "proxy" and x["colo"] in uswest]
+    jpkr_pool = [x for x in v4_items if x["kind"] == "proxy" and x["colo"] in jpkr]
+    asiasub_pool = [x for x in v4_items if x["kind"] == "proxy" and x["colo"] in asia_sub]
+    eu_pool = [x for x in v4_items if x["kind"] == "proxy" and x["colo"] in secondary]
+    cf4_pool = [x for x in v4_items if x["kind"] == "cf4"]
+
+    shortlist.extend(pick_diverse(uswest_pool, int(rem_slots * 0.22), per_colo_cap=12))
+    shortlist.extend(pick_diverse(jpkr_pool, int(rem_slots * 0.16), per_colo_cap=10, use_sub24=True))
+    shortlist.extend(pick_diverse(asiasub_pool, int(rem_slots * 0.12), per_colo_cap=8, use_sub24=True))
+    shortlist.extend(pick_diverse(eu_pool, int(rem_slots * 0.18), per_colo_cap=6))
+    shortlist.extend(pick_diverse(cf4_pool, int(rem_slots * 0.16)))
+    shortlist.extend(pick_diverse(v6_items, max(8, min(32, int(rem_slots * 0.16)))))
+
+    # Top up any remaining slots evenly across all pools
+    for extra_pool in (uswest_pool, jpkr_pool, eu_pool, cf4_pool, asiasub_pool, v6_items):
+        if len(shortlist) >= max_ips:
             break
-        if x["subnet"] not in seen_sub or x.get("pinned"):
-            seen_sub.add(x["subnet"])
-            shortlist.append(x)
-    # Pass 2: fill remaining IPv4 budget
-    shortlist_ips = {x["ip"] for x in shortlist}
-    for x in v4_sorted:
-        if len(shortlist) >= v4_slots:
-            break
-        if x["ip"] not in shortlist_ips:
-            shortlist.append(x)
-            shortlist_ips.add(x["ip"])
+        for x in sorted(extra_pool, key=lambda i: (-i.get("weight", 1), i.get("runner_rtt_ms", 999.0))):
+            if len(shortlist) >= max_ips:
+                break
+            if x["ip"] not in chosen_ips:
+                shortlist.append(x)
+                chosen_ips.add(x["ip"])
 
-    # Pass 3: add distinct /48 IPv6 candidates for native CN IPv6 TCP-443 verification
-    v6_sorted = sorted(v6_items, key=lambda x: (0 if x.get("pinned") else 1, -x.get("weight", 1)))
-    v6_shortlist: List[Dict] = []
-    seen_v6_sub: Set[str] = set()
-    for x in v6_sorted:
-        if len(v6_shortlist) >= v6_slots:
-            break
-        if x["subnet"] not in seen_v6_sub or x.get("pinned"):
-            seen_v6_sub.add(x["subnet"])
-            v6_shortlist.append(x)
-    shortlist.extend(v6_shortlist)
+    v6_shortlist = [x for x in shortlist if x["kind"] in ("cf6", "proxy6")]
+    log(
+        f"Stage 2 (Globalping x{token_pool.count} token(s), budget={max_budget}): probing {len(shortlist)} IPs "
+        f"(carry={carry_cap}, uswest={sum(1 for x in shortlist if x['kind']=='proxy' and x['colo'] in uswest)}, "
+        f"jpkr={sum(1 for x in shortlist if x['kind']=='proxy' and x['colo'] in jpkr)}, "
+        f"asia={sum(1 for x in shortlist if x['kind']=='proxy' and x['colo'] in asia_sub)}, "
+        f"eu={sum(1 for x in shortlist if x['kind']=='proxy' and x['colo'] in secondary)}, "
+        f"cf4={sum(1 for x in shortlist if x['kind']=='cf4')}, v6={len(v6_shortlist)}) x {actual_probes} probes..."
+    )
 
-    log(f"Stage 2 (Globalping CN TCP-443): probing {len(shortlist)} candidates (v4={len(shortlist)-len(v6_shortlist)}, v6={len(v6_shortlist)}) x {actual_probes} CN probes (est. {len(shortlist)*actual_probes} credits)...")
-
-    sem = asyncio.Semaphore(8)
-    rate_limited = False
+    concurrency = min(14, 6 + token_pool.count * 3)
+    sem = asyncio.Semaphore(concurrency)
     cn_dead_v4: List[str] = []
     cn_dead_v6: List[str] = []
 
     async def probe_one(item: Dict) -> None:
-        nonlocal rate_limited
-        if rate_limited:
+        if token_pool.all_exhausted():
             return
         async with sem:
-            if rate_limited:
+            if token_pool.all_exhausted():
                 return
-            res, rem = await asyncio.to_thread(run_single_globalping, item["ip"], locations, token)
-            if rem is not None and rem < actual_probes * 2:
-                rate_limited = True
-            if not res:
-                return
-            if res.get("rate_limited"):
-                rate_limited = True
+            res = await asyncio.to_thread(run_single_globalping, item["ip"], locations, token_pool)
+            if not res or res.get("rate_limited"):
                 return
             item["cn_loss"] = res["cn_loss"]
-            item["cn_rtt_ms"] = res["cn_rtt_ms"]
+            item["isp_stats"] = res["isp_stats"]
             item["cn_probes"] = res["cn_probes"]
+            evaluate_isp_quality(item, quotas)
             if res["cn_loss"] >= 0.99 and not item.get("pinned"):
                 if item["kind"] in ("proxy", "cf4"):
                     cn_dead_v4.append(item["ip"])
@@ -574,22 +783,20 @@ async def stage2_globalping_refine(
                     cn_dead_v6.append(item["ip"])
 
     await asyncio.gather(*(probe_one(x) for x in shortlist))
-    if rate_limited:
-        log("Globalping: rate limit threshold reached early; using collected measurements + Stage 1 fallback.")
+    if token_pool.all_exhausted():
+        log("Globalping: all token quotas hit safety reserve; using collected measurements.")
 
-    # Safety check: if ZERO IPv6 candidates passed (selected probes may lack IPv6), clear IPv6 CN stats so curated IPv6 survives
-    v6_pass = sum(1 for x in v6_shortlist if "cn_loss" in x and x["cn_loss"] < 0.99)
-    if v6_shortlist and v6_pass == 0:
-        log("Globalping: selected CN probes returned 0 IPv6 replies (probes may lack IPv6) -> preserving curated IPv6 pool.")
+    v6_pass = sum(1 for x in v6_shortlist if x.get("good_isps"))
+    if v6_shortlist and sum(1 for x in v6_shortlist if "cn_loss" in x and x["cn_loss"] < 0.99) == 0:
+        log("Globalping: selected CN probes returned 0 IPv6 replies -> preserving curated IPv6 pool.")
         for x in v6_shortlist:
-            x.pop("cn_loss", None)
-            x.pop("cn_rtt_ms", None)
-            x.pop("cn_probes", None)
+            for k in ("cn_loss", "isp_stats", "cn_probes", "good_isps", "isp_rtts", "cn_rtt_ms"):
+                x.pop(k, None)
         cn_dead_v6 = []
 
-    tested_count = sum(1 for x in shortlist if "cn_loss" in x)
-    pass_count = sum(1 for x in shortlist if x.get("cn_loss", 1.0) < 0.67 and x.get("cn_rtt_ms", 9999) < 1000)
-    log(f"Stage 2 complete: measured {tested_count}/{len(shortlist)}, CN-reachable={pass_count} (v6_ok={v6_pass}/{len(v6_shortlist)}), CN-100%-loss={len(cn_dead_v4)+len(cn_dead_v6)}")
+    tested_count = sum(1 for x in shortlist if "isp_stats" in x)
+    pass_count = sum(1 for x in shortlist if x.get("good_isps"))
+    log(f"Stage 2 complete: measured {tested_count}/{len(shortlist)}, passed_0loss_rtt={pass_count} (v6_ok={v6_pass}/{len(v6_shortlist)}), CN-100%-loss={len(cn_dead_v4)+len(cn_dead_v6)}")
 
     return v4_items + v6_items, cn_dead_v4 + cn_dead_v6
 
@@ -615,127 +822,167 @@ def generate_fallback_cidr_ips(cidrs: List[str], count_per_cidr: int, blacklist:
 
 
 def select_final_pool(items: List[Dict], quotas: Dict) -> List[Dict]:
-    hot_colos = list(quotas.get("hot_colos", []))
-    hot_set = set(hot_colos)
-    sec_colos = list(quotas.get("secondary_colos", []))
-    sec_set = set(sec_colos)
-    hot_max = int(quotas.get("hot_colo_max", 5))
+    uswest_colos = list(quotas.get("uswest_colos", ["SJC", "LAX", "SEA"]))
+    jpkr_colos = list(quotas.get("jpkr_colos", ["NRT", "KIX", "ICN"]))
+    asia_sub_colos = list(quotas.get("asia_sub_colos", ["HKG", "TPE", "SIN", "MFM", "KUL", "BKK"]))
+    sec_colos = list(quotas.get("secondary_colos", ["FRA", "AMS", "LHR", "CDG", "ORD", "IAD", "EWR", "DFW", "YVR"]))
+
+    uswest_max = int(quotas.get("uswest_colo_max", 4))
+    jpkr_max = int(quotas.get("jpkr_colo_max", 3))
+    asia_sub_max = int(quotas.get("asia_sub_colo_max", 3))
+    asia_max_per_16 = int(quotas.get("asia_max_per_16", 2))
     sec_max = int(quotas.get("secondary_colo_max", 2))
     cf4_max = int(quotas.get("cf_v4_max", 10))
     cf6_max = int(quotas.get("cf_v6_max", 8))
     max_total = int(quotas.get("max_total", 60))
-    max_loss = float(quotas.get("globalping_max_loss", 0.67))
-    max_rtt = float(quotas.get("globalping_max_rtt_ms", 380))
 
-    # Filter out candidates confirmed bad by CN Globalping (keep unmeasured ones as fallback)
-    def cn_acceptable(x: Dict) -> bool:
+    gp_ran = any("isp_stats" in x for x in items)
+
+    def passes_admission(x: Dict) -> bool:
         if x.get("pinned"):
             return True
-        if "cn_loss" not in x:
-            return True
-        return x["cn_loss"] <= max_loss and x["cn_rtt_ms"] <= max_rtt
-
-    viable = [x for x in items if cn_acceptable(x)]
-    # If CN filter was too strict (e.g., transient CN probe hiccup), soften rtt threshold
-    if sum(1 for x in viable if x["kind"] == "proxy") < 10:
-        viable = [x for x in items if x.get("pinned") or x.get("cn_loss", 0.0) < 0.99]
+        if "isp_stats" in x:
+            return bool(x.get("good_isps"))
+        return not gp_ran
 
     def rank_key(x: Dict) -> Tuple:
-        has_cn = 0 if ("cn_loss" in x and x["cn_loss"] < 0.99) else 1
-        cn_loss = x.get("cn_loss", 0.5)
-        cn_rtt = x.get("cn_rtt_ms", 500.0)
+        good_n = len(x.get("good_isps") or [])
+        peak_bonus = min(3, int(x.get("peak_passes", 0)))  # Reward proven peak-hour survivors without locking out new winners
+        streak_bonus = min(2, int(x.get("pass_streak", 0)) // 2)
+        rtt = x.get("cn_rtt_ms", 999.0) if good_n > 0 else 9999.0
         return (
             0 if x.get("pinned") else 1,
-            has_cn,
-            round(cn_loss, 2),
-            cn_rtt,
+            -good_n,          # 3网 > 2网 > 1网
+            -peak_bonus,      # Proven peak-hour survivors prioritized
+            -streak_bonus,    # Consecutive stability
+            rtt,
             -x.get("weight", 1),
             x.get("runner_rtt_ms", 999.0),
         )
 
-    selected: List[Dict] = []
+    strict_viable = [x for x in items if passes_admission(x)]
+    unmeasured_pool = [x for x in items if "isp_stats" not in x and not x.get("pinned")]
+
+    buckets: Dict[str, List[Dict]] = defaultdict(list)
     used_ips: Set[str] = set()
-    used_sub_per_colo: Dict[str, Set[str]] = defaultdict(set)
+    used_sub16_count: Dict[str, Dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    used_sub24_per_colo: Dict[str, Set[str]] = defaultdict(set)
     used_cf4_sub: Set[str] = set()
     used_cf6_sub: Set[str] = set()
 
-    def add_item(x: Dict) -> bool:
-        if x["ip"] in used_ips or len(selected) >= max_total:
+    def total_picked() -> int:
+        return sum(len(v) for v in buckets.values())
+
+    def add_to_bucket(bucket_name: str, x: Dict) -> bool:
+        if x["ip"] in used_ips or total_picked() >= max_total:
             return False
-        selected.append(x)
+        buckets[bucket_name].append(x)
         used_ips.add(x["ip"])
         return True
 
-    # 1. Pinned IPs first
-    for x in sorted([i for i in viable if i.get("pinned")], key=rank_key):
-        add_item(x)
+    # 1. Pinned
+    for x in sorted([i for i in strict_viable if i.get("pinned")], key=rank_key):
+        add_to_bucket("0_pinned", x)
 
-    # 2. Hot Colos: 4-5 distinct /16 third-party ProxyIPs per hot colo
-    proxies = sorted([i for i in viable if i["kind"] == "proxy"], key=rank_key)
-    for colo in hot_colos:
+    proxies = sorted([i for i in strict_viable if i["kind"] == "proxy"], key=rank_key)
+
+    # 2. US West (SJC/LAX/SEA): up to 4 per colo, distinct /16
+    for colo in uswest_colos:
         picked = 0
         for x in proxies:
-            if picked >= hot_max:
+            if picked >= uswest_max:
                 break
             if x["colo"] != colo or x["ip"] in used_ips:
                 continue
-            if x["subnet"] in used_sub_per_colo[colo]:
+            if used_sub16_count[colo][x["subnet"]] >= 1:
                 continue
-            if add_item(x):
-                used_sub_per_colo[colo].add(x["subnet"])
+            if add_to_bucket(f"1_us_{colo}", x):
+                used_sub16_count[colo][x["subnet"]] += 1
                 picked += 1
 
-    # 3. Cloudflare Official IPv4 (distinct /20 subnets)
-    cf4_list = sorted([i for i in viable if i["kind"] == "cf4"], key=rank_key)
-    cf4_picked = 0
-    for x in cf4_list:
-        if cf4_picked >= cf4_max:
+    # 3. Official CF4 (10, distinct /20)
+    for x in sorted([i for i in strict_viable if i["kind"] == "cf4"], key=rank_key):
+        if len(buckets["2_cf4"]) >= cf4_max:
             break
         if x["subnet"] in used_cf4_sub:
             continue
-        if add_item(x):
+        if add_to_bucket("2_cf4", x):
             used_cf4_sub.add(x["subnet"])
-            cf4_picked += 1
 
-    # 4. Cloudflare Official IPv6 (distinct /48 subnets)
-    cf6_list = sorted([i for i in viable if i["kind"] in ("cf6", "proxy6")], key=rank_key)
-    cf6_picked = 0
+    # 4. Official CF6 (8, distinct /48; fallback to curated unmeasured if probes lacked IPv6)
+    cf6_list = sorted([i for i in strict_viable if i["kind"] in ("cf6", "proxy6")], key=rank_key)
+    if not cf6_list:
+        cf6_list = sorted([i for i in unmeasured_pool if i["kind"] in ("cf6", "proxy6")], key=rank_key)
     for x in cf6_list:
-        if cf6_picked >= cf6_max:
+        if len(buckets["3_cf6"]) >= cf6_max:
             break
         if x["subnet"] in used_cf6_sub:
             continue
-        if add_item(x):
+        if add_to_bucket("3_cf6", x):
             used_cf6_sub.add(x["subnet"])
-            cf6_picked += 1
 
-    # 5. Secondary Colos: 1-2 distinct /16 third-party ProxyIPs per secondary colo
-    for colo in sec_colos:
+    # 5. JP / KR Core (NRT/KIX/ICN): up to 3 per colo, up to 2 per /16 (distinct /24)
+    for colo in jpkr_colos:
         picked = 0
         for x in proxies:
-            if picked >= sec_max or len(selected) >= max_total:
+            if picked >= jpkr_max:
                 break
             if x["colo"] != colo or x["ip"] in used_ips:
                 continue
-            if x["subnet"] in used_sub_per_colo[colo]:
+            if x["subnet24"] in used_sub24_per_colo[colo] or used_sub16_count[colo][x["subnet"]] >= asia_max_per_16:
                 continue
-            if add_item(x):
-                used_sub_per_colo[colo].add(x["subnet"])
+            if add_to_bucket(f"4_jpkr_{colo}", x):
+                used_sub24_per_colo[colo].add(x["subnet24"])
+                used_sub16_count[colo][x["subnet"]] += 1
                 picked += 1
 
-    # 6. If still under quota and more good hot-colo proxies exist with distinct /16, top up
-    if len(selected) < max_total:
+    # 6. HK / TW / SG & SE Asia (HKG/TPE/SIN/...): up to 3 per colo, up to 2 per /16 (distinct /24)
+    for colo in asia_sub_colos:
+        picked = 0
         for x in proxies:
-            if len(selected) >= max_total:
+            if picked >= asia_sub_max:
                 break
-            if x["ip"] in used_ips:
+            if x["colo"] != colo or x["ip"] in used_ips:
                 continue
-            if x["colo"] in hot_set or x["colo"] in sec_set:
-                if x["subnet"] not in used_sub_per_colo[x["colo"]]:
-                    if add_item(x):
-                        used_sub_per_colo[x["colo"]].add(x["subnet"])
+            if x["subnet24"] in used_sub24_per_colo[colo] or used_sub16_count[colo][x["subnet"]] >= asia_max_per_16:
+                continue
+            if add_to_bucket(f"5_asia_{colo}", x):
+                used_sub24_per_colo[colo].add(x["subnet24"])
+                used_sub16_count[colo][x["subnet"]] += 1
+                picked += 1
 
-    return selected
+    # 7. Europe & Secondary (FRA/AMS/LHR/CDG/...): up to 2 per colo, distinct /16
+    for colo in sec_colos:
+        picked = 0
+        for x in proxies:
+            if picked >= sec_max:
+                break
+            if x["colo"] != colo or x["ip"] in used_ips:
+                continue
+            if used_sub16_count[colo][x["subnet"]] >= 1:
+                continue
+            if add_to_bucket(f"6_eu_{colo}", x):
+                used_sub16_count[colo][x["subnet"]] += 1
+                picked += 1
+
+    # Interleaved output order:
+    #   First all pinned, then round-robin rank #1 from every active bucket (ordered by bucket's best rank_key),
+    #   then rank #2, #3... so Fallback & every region's champion sit up front and backups are never pushed off!
+    ordered: List[Dict] = list(buckets.pop("0_pinned", []))
+    b_lists = [sorted(v, key=rank_key) for v in buckets.values() if v]
+    b_lists.sort(key=lambda lst: rank_key(lst[0]))
+    idx = 0
+    while True:
+        added_any = False
+        for lst in b_lists:
+            if idx < len(lst):
+                ordered.append(lst[idx])
+                added_any = True
+        if not added_any:
+            break
+        idx += 1
+
+    return ordered[:max_total]
 
 
 def format_tag(item: Dict) -> str:
@@ -745,8 +992,9 @@ def format_tag(item: Dict) -> str:
     parts = [prefix]
     if colo and kind == "proxy":
         parts.append(colo)
-    elif colo and kind == "cf4" and item.get("cn_rtt_ms"):
-        parts.append(f"CN")
+    isp_badge = format_isp_badge(item.get("good_isps") or [])
+    if isp_badge:
+        parts.append(isp_badge)
     if item.get("cn_rtt_ms") and item["cn_rtt_ms"] < 1000:
         parts.append(f"{int(round(item['cn_rtt_ms']))}ms")
     return "-".join(parts)
@@ -756,8 +1004,13 @@ async def main() -> int:
     cfg = json.loads(SOURCES_PATH.read_text(encoding="utf-8"))
     quotas = cfg.get("quotas", {})
     bl_hours = int(quotas.get("blacklist_hours", 48))
+    hist_days = int(quotas.get("history_days", 7))
+    peak_now = is_bjt_peak_hour()
+
     blacklist = load_blacklist(bl_hours)
-    log(f"Loaded blacklist: {len(blacklist)} IPs in {bl_hours}h cooldown.")
+    history = load_history(hist_days)
+    prev_count = load_prev_pool_count()
+    log(f"Loaded state: blacklist={len(blacklist)} ({bl_hours}h), history={len(history)} ({hist_days}d), prev_pool={prev_count}, peak_bjt={peak_now}")
 
     candidates: Dict[str, Dict] = {}
 
@@ -769,8 +1022,10 @@ async def main() -> int:
             return
         norm = str(obj)
         kind = classify_ip(obj)
+        h_meta = history.get(norm, {})
         if norm in candidates:
-            candidates[norm]["weight"] += weight
+            # Take max weight across sources (prevents mirrored lists from inflating weight artificially)
+            candidates[norm]["weight"] = max(candidates[norm]["weight"], weight)
             if source_name not in candidates[norm]["sources"]:
                 candidates[norm]["sources"].append(source_name)
             if pinned:
@@ -781,16 +1036,24 @@ async def main() -> int:
                 "port": 443,
                 "kind": kind,
                 "subnet": subnet_key(obj, kind),
+                "subnet24": subnet_key(obj, kind, 24) if obj.version == 4 else subnet_key(obj, kind),
                 "weight": weight,
                 "sources": [source_name],
                 "pinned": pinned,
                 "hint": hint,
+                "pass_streak": int(h_meta.get("pass_streak", 0)),
+                "peak_passes": int(h_meta.get("peak_passes", 0)),
+                "hist_active": bool(h_meta.get("active", False)),
             }
 
-    # 0A. Register user pinned IPs
+    # 0A. Register pinned IPs & carry-over historical winners (even if dropped by upstream feeds)
     for raw_pin in cfg.get("pinned_ips", []):
         for ip_s, hint in parse_feed_ips(str(raw_pin)):
-            register_ip(ip_s, weight=20, source_name="pinned", pinned=True, hint=hint)
+            register_ip(ip_s, weight=10, source_name="pinned", pinned=True, hint=hint)
+
+    for ip_s, h_meta in history.items():
+        if h_meta.get("active") or h_meta.get("peak_passes", 0) > 0:
+            register_ip(ip_s, weight=5, source_name="history-carry")
 
     # 0B. Fetch all curated & bulk feeds concurrently
     sources = cfg.get("sources", {})
@@ -804,13 +1067,14 @@ async def main() -> int:
         name = f.get("name", url)
         weight = int(f.get("weight", 1))
         cap = int(f.get("cap", 0))
+        gran = int(f.get("granularity", 0))
         allow_v6 = group_name == "cf_v6_curated"
         allow_v4 = not allow_v6
         try:
             text = await asyncio.to_thread(fetch_text, url, 12)
             entries = parse_feed_ips(text, allow_v4=allow_v4, allow_v6=allow_v6)
             if cap > 0 and len(entries) > cap:
-                entries = sample_diverse_from_list(entries, cap, group_name)
+                entries = sample_diverse_from_list(entries, cap, gran)
             for ip_s, hint in entries:
                 register_ip(ip_s, weight=weight, source_name=name, hint=hint or f.get("hint_region", ""))
             log(f"  Feed [{group_name}] {name}: +{len(entries)} IPs")
@@ -820,19 +1084,14 @@ async def main() -> int:
     log(f"Stage 0: Fetching {len(all_feeds)} curated multi-ASN feeds...")
     await asyncio.gather(*(load_feed(g, f) for g, f in all_feeds))
 
-    # 0C. Fallback CIDR sampling ONLY when curated feeds yielded too few official IPs
     cf4_cur = sum(1 for x in candidates.values() if x["kind"] == "cf4")
     cf6_cur = sum(1 for x in candidates.values() if x["kind"] in ("cf6", "proxy6"))
     if cf4_cur < int(quotas.get("cf_v4_max", 10)) * 2:
-        fb4 = generate_fallback_cidr_ips(cfg.get("fallback_cidrs_v4", []), 4, blacklist)
-        for ip_s in fb4:
+        for ip_s in generate_fallback_cidr_ips(cfg.get("fallback_cidrs_v4", []), 4, blacklist):
             register_ip(ip_s, weight=1, source_name="fallback-cidr-v4")
-        log(f"  Fallback CIDR IPv4补位: +{len(fb4)} IPs")
     if cf6_cur < int(quotas.get("cf_v6_max", 8)):
-        fb6 = generate_fallback_cidr_ips(cfg.get("fallback_cidrs_v6", []), 2, blacklist)
-        for ip_s in fb6:
+        for ip_s in generate_fallback_cidr_ips(cfg.get("fallback_cidrs_v6", []), 2, blacklist):
             register_ip(ip_s, weight=1, source_name="fallback-cidr-v6")
-        log(f"  Fallback CIDR IPv6补位: +{len(fb6)} IPs")
 
     v4_cands = {k: v for k, v in candidates.items() if v["kind"] in ("proxy", "cf4")}
     v6_cands = {k: v for k, v in candidates.items() if v["kind"] not in ("proxy", "cf4")}
@@ -842,7 +1101,6 @@ async def main() -> int:
         f"cf4={sum(1 for x in v4_cands.values() if x['kind']=='cf4')}, cf6={len(v6_cands)})"
     )
 
-    # Stage 1: Verify 443 TLS SNI + /cdn-cgi/trace
     log("Stage 1: Running concurrent 443 TLS SNI /cdn-cgi/trace verification...")
     passed_v4, failed_v4 = await stage1_verify(v4_cands, concurrency=80)
     log(
@@ -855,59 +1113,100 @@ async def main() -> int:
     passed_v6: List[Dict] = []
     failed_v6: List[str] = []
     if has_ipv6 and v6_cands:
-        log("Runner supports IPv6 -> verifying IPv6 candidates via /cdn-cgi/trace...")
         passed_v6, failed_v6 = await stage1_verify(v6_cands, concurrency=40)
-        log(f"Stage 1 IPv6 result: passed={len(passed_v6)}, failed={len(failed_v6)}")
     else:
-        log("Runner has no IPv6 egress -> preserving curated IPv6 candidates stratified by /48.")
-        for item in sorted(v6_cands.values(), key=lambda x: -x["weight"]):
+        log("Runner has no IPv6 egress -> forwarding curated IPv6 candidates to Stage 2 CN probes.")
+        for item in sorted(v6_cands.values(), key=lambda x: (-x["pass_streak"], -x["weight"])):
             copied = dict(item)
             copied["colo"] = "V6"
             copied["runner_rtt_ms"] = 999.0
             passed_v6.append(copied)
 
-    # Update blacklist with Stage-1 failures
     now_ts = time.time()
     for ip_s in failed_v4 + failed_v6:
         if ip_s in candidates and not candidates[ip_s].get("pinned"):
             blacklist[ip_s] = now_ts
+            if ip_s in history:
+                history[ip_s]["pass_streak"] = 0
+                history[ip_s]["active"] = False
 
     all_passed = passed_v4 + passed_v6
 
-    # Stage 2: Optional Globalping China TCP-443 Refinement
+    # Stage 2: Multi-Token Globalping Refinement
     enable_gp = os.environ.get("ENABLE_GLOBALPING", "auto").strip().lower()
-    gp_token = os.environ.get("GLOBALPING_TOKEN", "").strip()
+    tokens = parse_globalping_tokens()
     gp_isp = os.environ.get("GLOBALPING_ISP", "").strip()
     gp_cities = os.environ.get("GLOBALPING_CITIES", "").strip()
     gp_eyeball = os.environ.get("GLOBALPING_EYEBALL_ONLY", "true").strip().lower() != "false"
-    gp_budget = int(os.environ.get("MAX_GLOBALPING_BUDGET", str(quotas.get("globalping_max_budget", 220))))
-    gp_probes = int(os.environ.get("GLOBALPING_PROBES_PER_IP", str(quotas.get("globalping_probes_per_ip", 2))))
+    gp_probes = int(os.environ.get("GLOBALPING_PROBES_PER_IP", str(quotas.get("globalping_probes_per_ip", 3))))
+    per_tok_budget = int(quotas.get("globalping_budget_per_token", 420))
+    env_budget = os.environ.get("MAX_GLOBALPING_BUDGET", "").strip()
+    gp_budget = int(env_budget) if env_budget.isdigit() else max(per_tok_budget, per_tok_budget * max(1, len(tokens)))
 
-    should_run_gp = (enable_gp == "true") or (enable_gp == "auto" and bool(gp_token))
+    should_run_gp = (enable_gp == "true") or (enable_gp == "auto" and bool(tokens))
     if should_run_gp and not os.environ.get("DRY_RUN_SKIP_GP"):
+        token_pool = GlobalpingTokenPool(tokens if tokens else [""], min_reserve=gp_probes * 4)
         all_passed, cn_dead = await stage2_globalping_refine(
             all_passed,
-            token=gp_token,
+            token_pool=token_pool,
             isp_hint=gp_isp,
             cities_hint=gp_cities,
             eyeball_only=gp_eyeball,
             probes_per_ip=gp_probes,
             max_budget=gp_budget,
-            hot_colos=set(quotas.get("hot_colos", [])),
-            secondary_colos=set(quotas.get("secondary_colos", [])),
+            quotas=quotas,
         )
         for ip_s in cn_dead:
             blacklist[ip_s] = now_ts
+            if ip_s in history:
+                history[ip_s]["pass_streak"] = 0
+                history[ip_s]["active"] = False
     else:
-        log("Stage 2 (Globalping): skipped (set GLOBALPING_TOKEN secret to enable China TCP-443 refinement).")
+        log("Stage 2 (Globalping): skipped.")
 
-    # Stage 3: Stratified Final Selection
+    # Update rolling history for all Stage-2 measured IPs
+    for item in all_passed:
+        if "isp_stats" not in item:
+            continue
+        ip_s = item["ip"]
+        if item.get("good_isps"):
+            prev_h = history.get(ip_s, {"pass_streak": 0, "peak_passes": 0, "total_passes": 0})
+            history[ip_s] = {
+                "pass_streak": int(prev_h.get("pass_streak", 0)) + 1,
+                "peak_passes": int(prev_h.get("peak_passes", 0)) + (1 if peak_now else 0),
+                "total_passes": int(prev_h.get("total_passes", 0)) + 1,
+                "last_good": now_ts,
+                "active": False,
+            }
+            item["pass_streak"] = history[ip_s]["pass_streak"]
+            item["peak_passes"] = history[ip_s]["peak_passes"]
+        elif ip_s in history:
+            history[ip_s]["pass_streak"] = 0
+            history[ip_s]["active"] = False
+
     final_pool = select_final_pool(all_passed, quotas)
+
+    # Anomaly protection: never overwrite a healthy existing pool with a collapsed/broken run
+    min_acceptable = max(15, int(prev_count * 0.45)) if prev_count >= 25 else 1
+    if len(final_pool) < min_acceptable and OUT_JSON.exists():
+        log(f"GUARD: Current run yielded only {len(final_pool)} IPs (prev={prev_count}, min_acceptable={min_acceptable}) -> preserving previous trusted pool!")
+        save_blacklist(blacklist)
+        save_history(history)
+        return 0
+
     if not final_pool:
-        log("ERROR: Final pool is empty! Aborting without overwriting existing pool.")
+        log("ERROR: Final pool is empty! Aborting.")
         return 1
 
-    # Write outputs
+    # Mark final selected IPs as active in history
+    active_ips = {item["ip"] for item in final_pool}
+    for ip_s, meta in history.items():
+        meta["active"] = ip_s in active_ips
+    for item in final_pool:
+        ip_s = item["ip"]
+        if ip_s not in history:
+            history[ip_s] = {"pass_streak": 1, "peak_passes": 1 if peak_now else 0, "total_passes": 1, "last_good": now_ts, "active": True}
+
     POOL_DIR.mkdir(parents=True, exist_ok=True)
     updated_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     txt_lines: List[str] = []
@@ -927,9 +1226,12 @@ async def main() -> int:
             "colo": item.get("colo", ""),
             "subnet": item["subnet"],
             "tag": tag,
+            "isps": item.get("good_isps") or [],
+            "isp_rtts": item.get("isp_rtts") or {},
             "cn_rtt_ms": item.get("cn_rtt_ms"),
             "cn_loss": item.get("cn_loss"),
-            "weight": item.get("weight", 1),
+            "pass_streak": item.get("pass_streak", 0),
+            "peak_passes": item.get("peak_passes", 0),
         })
 
     OUT_TXT.write_text("\n".join(txt_lines) + "\n", encoding="utf-8")
@@ -948,8 +1250,9 @@ async def main() -> int:
         encoding="utf-8",
     )
     save_blacklist(blacklist)
+    save_history(history)
 
-    log(f"SUCCESS: Wrote {len(json_nodes)} endpoints -> {OUT_TXT.name} & {OUT_JSON.name}")
+    log(f"SUCCESS: Wrote {len(json_nodes)} endpoints -> {OUT_TXT.name} & {OUT_JSON.name} (history={len(history)})")
     log(f"Distribution: {dict(sorted(colo_counts.items()))}")
     return 0
 
