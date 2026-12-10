@@ -64,8 +64,8 @@
     "cf_v6_max": 8,
     "max_total": 60,
     "blacklist_hours": 48,
-    "globalping_probes_per_ip": 2,
-    "globalping_max_budget": 220,
+    "globalping_probes_per_ip": 3,
+    "globalping_max_budget": 420,
     "globalping_max_loss": 0.67,
     "globalping_max_rtt_ms": 380
   }
