@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-30T11:51:04Z",
+  "updated": "2026-12-30T18:27:49Z",
   "count": 60,
   "summary": {
     "AMS": 2,
@@ -7,7 +7,7 @@
     "CDG": 2,
     "CF4": 10,
     "CF6": 8,
-    "EWR": 1,
+    "EWR": 2,
     "FRA": 2,
     "HKG": 3,
     "IAD": 2,
@@ -19,75 +19,28 @@
     "ORD": 2,
     "SEA": 4,
     "SIN": 3,
-    "SJC": 4,
-    "TPE": 1
+    "SJC": 4
   },
   "nodes": [
     {
-      "ip": "103.61.39.111",
-      "port": 443,
-      "kind": "proxy",
-      "colo": "HKG",
-      "subnet": "103.61.0.0/16",
-      "tag": "反代-HKG-三网-43ms",
-      "isps": [
-        "电信",
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "电信": 36.6,
-        "联通": 62.9,
-        "移动": 30.7
-      },
-      "cn_rtt_ms": 43.4,
-      "cn_loss": 0.0,
-      "pass_streak": 54,
-      "peak_passes": 11
-    },
-    {
-      "ip": "172.64.229.234",
+      "ip": "172.64.159.59",
       "port": 443,
       "kind": "cf4",
-      "colo": "SJC",
-      "subnet": "172.64.224.0/20",
-      "tag": "CF4-三网-54ms",
-      "isps": [
-        "电信",
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "电信": 81.8,
-        "联通": 44.0,
-        "移动": 36.0
-      },
-      "cn_rtt_ms": 53.9,
-      "cn_loss": 0.0,
-      "pass_streak": 10,
-      "peak_passes": 12
-    },
-    {
-      "ip": "183.101.136.209",
-      "port": 443,
-      "kind": "proxy",
       "colo": "SEA",
-      "subnet": "183.101.0.0/16",
-      "tag": "反代-SEA-三网-56ms",
+      "subnet": "172.64.144.0/20",
+      "tag": "CF4-电信移动-63ms",
       "isps": [
         "电信",
-        "联通",
         "移动"
       ],
       "isp_rtts": {
-        "电信": 53.2,
-        "联通": 32.0,
-        "移动": 83.7
+        "电信": 77.2,
+        "移动": 49.5
       },
-      "cn_rtt_ms": 56.3,
+      "cn_rtt_ms": 63.4,
       "cn_loss": 0.0,
-      "pass_streak": 15,
-      "peak_passes": 10
+      "pass_streak": 16,
+      "peak_passes": 16
     },
     {
       "ip": "13.231.172.130",
@@ -95,448 +48,118 @@
       "kind": "proxy",
       "colo": "NRT",
       "subnet": "13.231.0.0/16",
-      "tag": "反代-NRT-三网-74ms",
+      "tag": "反代-NRT-电信移动-70ms",
       "isps": [
         "电信",
-        "联通",
         "移动"
       ],
       "isp_rtts": {
-        "电信": 57.2,
-        "联通": 93.7,
-        "移动": 72.2
+        "电信": 70.4,
+        "移动": 69.1
       },
-      "cn_rtt_ms": 74.4,
+      "cn_rtt_ms": 69.8,
       "cn_loss": 0.0,
-      "pass_streak": 27,
+      "pass_streak": 28,
       "peak_passes": 6
     },
     {
-      "ip": "45.131.4.3",
-      "port": 443,
-      "kind": "proxy",
-      "colo": "SJC",
-      "subnet": "45.131.0.0/16",
-      "tag": "反代-SJC-三网-119ms",
-      "isps": [
-        "电信",
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "电信": 142.4,
-        "联通": 43.5,
-        "移动": 170.7
-      },
-      "cn_rtt_ms": 118.9,
-      "cn_loss": 0.0,
-      "pass_streak": 68,
-      "peak_passes": 16
-    },
-    {
-      "ip": "45.61.135.162",
-      "port": 443,
-      "kind": "proxy",
-      "colo": "LAX",
-      "subnet": "45.61.0.0/16",
-      "tag": "反代-LAX-三网-163ms",
-      "isps": [
-        "电信",
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "电信": 156.0,
-        "联通": 151.0,
-        "移动": 182.8
-      },
-      "cn_rtt_ms": 163.3,
-      "cn_loss": 0.0,
-      "pass_streak": 10,
-      "peak_passes": 12
-    },
-    {
-      "ip": "31.59.103.137",
-      "port": 443,
-      "kind": "proxy",
-      "colo": "CDG",
-      "subnet": "31.59.0.0/16",
-      "tag": "反代-CDG-三网-199ms",
-      "isps": [
-        "电信",
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "电信": 194.1,
-        "联通": 173.5,
-        "移动": 229.0
-      },
-      "cn_rtt_ms": 198.9,
-      "cn_loss": 0.0,
-      "pass_streak": 52,
-      "peak_passes": 14
-    },
-    {
-      "ip": "217.177.10.173",
-      "port": 443,
-      "kind": "proxy",
-      "colo": "FRA",
-      "subnet": "217.177.0.0/16",
-      "tag": "反代-FRA-三网-200ms",
-      "isps": [
-        "电信",
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "电信": 195.0,
-        "联通": 156.5,
-        "移动": 248.1
-      },
-      "cn_rtt_ms": 199.9,
-      "cn_loss": 0.0,
-      "pass_streak": 10,
-      "peak_passes": 3
-    },
-    {
-      "ip": "185.165.240.89",
-      "port": 443,
-      "kind": "proxy",
-      "colo": "AMS",
-      "subnet": "185.165.0.0/16",
-      "tag": "反代-AMS-三网-204ms",
-      "isps": [
-        "电信",
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "电信": 214.9,
-        "联通": 170.9,
-        "移动": 225.6
-      },
-      "cn_rtt_ms": 203.8,
-      "cn_loss": 0.0,
-      "pass_streak": 67,
-      "peak_passes": 16
-    },
-    {
-      "ip": "104.168.125.179",
-      "port": 443,
-      "kind": "proxy",
-      "colo": "ORD",
-      "subnet": "104.168.0.0/16",
-      "tag": "反代-ORD-三网-223ms",
-      "isps": [
-        "电信",
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "电信": 226.4,
-        "联通": 224.1,
-        "移动": 218.0
-      },
-      "cn_rtt_ms": 222.8,
-      "cn_loss": 0.0,
-      "pass_streak": 10,
-      "peak_passes": 8
-    },
-    {
-      "ip": "134.122.0.192",
-      "port": 443,
-      "kind": "proxy",
-      "colo": "EWR",
-      "subnet": "134.122.0.0/16",
-      "tag": "反代-EWR-三网-229ms",
-      "isps": [
-        "电信",
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "电信": 219.7,
-        "联通": 223.2,
-        "移动": 244.0
-      },
-      "cn_rtt_ms": 229.0,
-      "cn_loss": 0.0,
-      "pass_streak": 7,
-      "peak_passes": 7
-    },
-    {
-      "ip": "20.106.211.232",
-      "port": 443,
-      "kind": "proxy",
-      "colo": "IAD",
-      "subnet": "20.106.0.0/16",
-      "tag": "反代-IAD-三网-247ms",
-      "isps": [
-        "电信",
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "电信": 253.7,
-        "联通": 243.9,
-        "移动": 243.6
-      },
-      "cn_rtt_ms": 247.1,
-      "cn_loss": 0.0,
-      "pass_streak": 52,
-      "peak_passes": 14
-    },
-    {
-      "ip": "166.88.100.98",
-      "port": 443,
-      "kind": "proxy",
-      "colo": "KIX",
-      "subnet": "166.88.0.0/16",
-      "tag": "反代-KIX-三网-86ms",
-      "isps": [
-        "电信",
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "电信": 140.8,
-        "联通": 44.0,
-        "移动": 72.8
-      },
-      "cn_rtt_ms": 85.9,
-      "cn_loss": 0.0,
-      "pass_streak": 2,
-      "peak_passes": 9
-    },
-    {
-      "ip": "178.62.81.173",
-      "port": 443,
-      "kind": "proxy",
-      "colo": "LHR",
-      "subnet": "178.62.0.0/16",
-      "tag": "反代-LHR-三网-228ms",
-      "isps": [
-        "电信",
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "电信": 253.0,
-        "联通": 175.8,
-        "移动": 255.0
-      },
-      "cn_rtt_ms": 227.9,
-      "cn_loss": 0.0,
-      "pass_streak": 1,
-      "peak_passes": 2
-    },
-    {
-      "ip": "3.38.190.222",
+      "ip": "14.53.103.71",
       "port": 443,
       "kind": "proxy",
       "colo": "ICN",
-      "subnet": "3.38.0.0/16",
-      "tag": "反代-ICN-三网-84ms",
+      "subnet": "14.53.0.0/16",
+      "tag": "反代-ICN-电信移动-71ms",
       "isps": [
         "电信",
-        "联通",
         "移动"
       ],
       "isp_rtts": {
-        "电信": 84.6,
-        "联通": 106.4,
-        "移动": 62.2
+        "电信": 59.1,
+        "移动": 82.1
       },
-      "cn_rtt_ms": 84.4,
+      "cn_rtt_ms": 70.6,
       "cn_loss": 0.0,
-      "pass_streak": 2,
-      "peak_passes": 1
-    },
-    {
-      "ip": "89.34.227.117",
-      "port": 443,
-      "kind": "proxy",
-      "colo": "SIN",
-      "subnet": "89.34.0.0/16",
-      "tag": "反代-SIN-联通移动-67ms",
-      "isps": [
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "联通": 82.1,
-        "移动": 52.1
-      },
-      "cn_rtt_ms": 67.1,
-      "cn_loss": 0.0,
-      "pass_streak": 4,
-      "peak_passes": 6
-    },
-    {
-      "ip": "103.107.53.42",
-      "port": 443,
-      "kind": "proxy",
-      "colo": "BKK",
-      "subnet": "103.107.0.0/16",
-      "tag": "反代-BKK-联通移动-91ms",
-      "isps": [
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "联通": 105.6,
-        "移动": 76.3
-      },
-      "cn_rtt_ms": 90.9,
-      "cn_loss": 0.0,
-      "pass_streak": 7,
-      "peak_passes": 12
-    },
-    {
-      "ip": "140.115.53.51",
-      "port": 443,
-      "kind": "proxy",
-      "colo": "TPE",
-      "subnet": "140.115.0.0/16",
-      "tag": "反代-TPE-电信联通-127ms",
-      "isps": [
-        "电信",
-        "联通"
-      ],
-      "isp_rtts": {
-        "电信": 180.0,
-        "联通": 74.3
-      },
-      "cn_rtt_ms": 127.2,
-      "cn_loss": 0.111,
-      "pass_streak": 4,
+      "pass_streak": 10,
       "peak_passes": 11
     },
     {
-      "ip": "2606:4700:4700::f35d:3782",
-      "port": 443,
-      "kind": "cf6",
-      "colo": "V6",
-      "subnet": "2606:4700:4700::/48",
-      "tag": "CF6-移动-192ms",
-      "isps": [
-        "移动"
-      ],
-      "isp_rtts": {
-        "移动": 192.4
-      },
-      "cn_rtt_ms": 192.4,
-      "cn_loss": 0.0,
-      "pass_streak": 8,
-      "peak_passes": 7
-    },
-    {
-      "ip": "68.64.182.205",
-      "port": 443,
-      "kind": "proxy",
-      "colo": "HKG",
-      "subnet": "68.64.0.0/16",
-      "tag": "反代-HKG-联通移动-41ms",
-      "isps": [
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "联通": 52.2,
-        "移动": 30.1
-      },
-      "cn_rtt_ms": 41.2,
-      "cn_loss": 0.0,
-      "pass_streak": 4,
-      "peak_passes": 11
-    },
-    {
-      "ip": "172.64.159.59",
-      "port": 443,
-      "kind": "cf4",
-      "colo": "SJC",
-      "subnet": "172.64.144.0/20",
-      "tag": "CF4-三网-60ms",
-      "isps": [
-        "电信",
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "电信": 67.7,
-        "联通": 44.0,
-        "移动": 69.8
-      },
-      "cn_rtt_ms": 60.5,
-      "cn_loss": 0.0,
-      "pass_streak": 15,
-      "peak_passes": 16
-    },
-    {
-      "ip": "170.39.227.181",
+      "ip": "221.148.219.73",
       "port": 443,
       "kind": "proxy",
       "colo": "SEA",
-      "subnet": "170.39.0.0/16",
-      "tag": "反代-SEA-三网-198ms",
+      "subnet": "221.148.0.0/16",
+      "tag": "反代-SEA-电信移动-74ms",
       "isps": [
         "电信",
-        "联通",
         "移动"
       ],
       "isp_rtts": {
-        "电信": 201.9,
-        "联通": 176.9,
-        "移动": 213.7
+        "电信": 64.1,
+        "移动": 83.3
       },
-      "cn_rtt_ms": 197.5,
+      "cn_rtt_ms": 73.7,
       "cn_loss": 0.0,
-      "pass_streak": 22,
-      "peak_passes": 15
-    },
-    {
-      "ip": "212.135.211.79",
-      "port": 443,
-      "kind": "proxy",
-      "colo": "NRT",
-      "subnet": "212.135.0.0/16",
-      "tag": "反代-NRT-三网-152ms",
-      "isps": [
-        "电信",
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "电信": 170.5,
-        "联通": 86.4,
-        "移动": 197.5
-      },
-      "cn_rtt_ms": 151.5,
-      "cn_loss": 0.0,
-      "pass_streak": 37,
+      "pass_streak": 63,
       "peak_passes": 13
     },
     {
-      "ip": "154.92.9.6",
+      "ip": "133.18.105.95",
       "port": 443,
       "kind": "proxy",
-      "colo": "SJC",
-      "subnet": "154.92.0.0/16",
-      "tag": "反代-SJC-三网-120ms",
+      "colo": "KIX",
+      "subnet": "133.18.0.0/16",
+      "tag": "反代-KIX-电信移动-110ms",
       "isps": [
         "电信",
-        "联通",
         "移动"
       ],
       "isp_rtts": {
-        "电信": 141.9,
-        "联通": 45.4,
-        "移动": 171.5
+        "电信": 126.7,
+        "移动": 93.0
       },
-      "cn_rtt_ms": 119.6,
+      "cn_rtt_ms": 109.8,
       "cn_loss": 0.0,
-      "pass_streak": 15,
+      "pass_streak": 11,
+      "peak_passes": 14
+    },
+    {
+      "ip": "34.96.247.17",
+      "port": 443,
+      "kind": "proxy",
+      "colo": "HKG",
+      "subnet": "34.96.0.0/16",
+      "tag": "反代-HKG-电信移动-115ms",
+      "isps": [
+        "电信",
+        "移动"
+      ],
+      "isp_rtts": {
+        "电信": 182.9,
+        "移动": 46.2
+      },
+      "cn_rtt_ms": 114.6,
+      "cn_loss": 0.0,
+      "pass_streak": 16,
+      "peak_passes": 16
+    },
+    {
+      "ip": "185.65.151.81",
+      "port": 443,
+      "kind": "proxy",
+      "colo": "SJC",
+      "subnet": "185.65.0.0/16",
+      "tag": "反代-SJC-电信移动-134ms",
+      "isps": [
+        "电信",
+        "移动"
+      ],
+      "isp_rtts": {
+        "电信": 212.7,
+        "移动": 56.3
+      },
+      "cn_rtt_ms": 134.5,
+      "cn_loss": 0.0,
+      "pass_streak": 11,
       "peak_passes": 15
     },
     {
@@ -545,65 +168,19 @@
       "kind": "proxy",
       "colo": "LAX",
       "subnet": "43.170.0.0/16",
-      "tag": "反代-LAX-三网-165ms",
+      "tag": "反代-LAX-电信移动-184ms",
       "isps": [
         "电信",
-        "联通",
         "移动"
       ],
       "isp_rtts": {
-        "电信": 143.7,
-        "联通": 169.0,
-        "移动": 181.0
+        "电信": 175.7,
+        "移动": 193.1
       },
-      "cn_rtt_ms": 164.6,
+      "cn_rtt_ms": 184.4,
       "cn_loss": 0.0,
-      "pass_streak": 22,
+      "pass_streak": 23,
       "peak_passes": 9
-    },
-    {
-      "ip": "78.232.40.53",
-      "port": 443,
-      "kind": "proxy",
-      "colo": "CDG",
-      "subnet": "78.232.0.0/16",
-      "tag": "反代-CDG-三网-207ms",
-      "isps": [
-        "电信",
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "电信": 210.2,
-        "联通": 164.5,
-        "移动": 245.7
-      },
-      "cn_rtt_ms": 206.8,
-      "cn_loss": 0.0,
-      "pass_streak": 10,
-      "peak_passes": 14
-    },
-    {
-      "ip": "64.225.101.159",
-      "port": 443,
-      "kind": "proxy",
-      "colo": "FRA",
-      "subnet": "64.225.0.0/16",
-      "tag": "反代-FRA-三网-219ms",
-      "isps": [
-        "电信",
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "电信": 267.7,
-        "联通": 157.9,
-        "移动": 231.3
-      },
-      "cn_rtt_ms": 219.0,
-      "cn_loss": 0.0,
-      "pass_streak": 14,
-      "peak_passes": 13
     },
     {
       "ip": "85.136.112.166",
@@ -611,83 +188,59 @@
       "kind": "proxy",
       "colo": "AMS",
       "subnet": "85.136.0.0/16",
-      "tag": "反代-AMS-三网-210ms",
+      "tag": "反代-AMS-电信移动-198ms",
       "isps": [
         "电信",
-        "联通",
         "移动"
       ],
       "isp_rtts": {
-        "电信": 239.4,
-        "联通": 164.4,
-        "移动": 226.4
+        "电信": 156.0,
+        "移动": 240.2
       },
-      "cn_rtt_ms": 210.1,
+      "cn_rtt_ms": 198.1,
       "cn_loss": 0.0,
-      "pass_streak": 10,
+      "pass_streak": 11,
       "peak_passes": 13
     },
     {
-      "ip": "64.177.113.100",
+      "ip": "51.178.19.225",
       "port": 443,
       "kind": "proxy",
-      "colo": "ORD",
-      "subnet": "64.177.0.0/16",
-      "tag": "反代-ORD-三网-225ms",
+      "colo": "CDG",
+      "subnet": "51.178.0.0/16",
+      "tag": "反代-CDG-电信移动-199ms",
       "isps": [
         "电信",
-        "联通",
         "移动"
       ],
       "isp_rtts": {
-        "电信": 247.5,
-        "联通": 209.8,
-        "移动": 217.3
+        "电信": 166.1,
+        "移动": 232.6
       },
-      "cn_rtt_ms": 224.9,
-      "cn_loss": 0.0,
-      "pass_streak": 10,
-      "peak_passes": 13
-    },
-    {
-      "ip": "5.161.129.142",
-      "port": 443,
-      "kind": "proxy",
-      "colo": "IAD",
-      "subnet": "5.161.0.0/16",
-      "tag": "反代-IAD-联通移动-220ms",
-      "isps": [
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "联通": 211.1,
-        "移动": 229.4
-      },
-      "cn_rtt_ms": 220.2,
+      "cn_rtt_ms": 199.3,
       "cn_loss": 0.0,
       "pass_streak": 16,
-      "peak_passes": 4
+      "peak_passes": 16
     },
     {
-      "ip": "133.18.105.95",
+      "ip": "84.247.132.145",
       "port": 443,
       "kind": "proxy",
-      "colo": "KIX",
-      "subnet": "133.18.0.0/16",
-      "tag": "反代-KIX-联通移动-63ms",
+      "colo": "FRA",
+      "subnet": "84.247.0.0/16",
+      "tag": "反代-FRA-电信移动-206ms",
       "isps": [
-        "联通",
+        "电信",
         "移动"
       ],
       "isp_rtts": {
-        "联通": 58.9,
-        "移动": 67.4
+        "电信": 165.8,
+        "移动": 246.4
       },
-      "cn_rtt_ms": 63.2,
+      "cn_rtt_ms": 206.1,
       "cn_loss": 0.0,
       "pass_streak": 10,
-      "peak_passes": 14
+      "peak_passes": 13
     },
     {
       "ip": "89.34.167.181",
@@ -695,18 +248,172 @@
       "kind": "proxy",
       "colo": "LHR",
       "subnet": "89.34.0.0/16",
-      "tag": "反代-LHR-联通移动-231ms",
+      "tag": "反代-LHR-电信移动-215ms",
       "isps": [
-        "联通",
+        "电信",
         "移动"
       ],
       "isp_rtts": {
-        "联通": 233.1,
-        "移动": 228.6
+        "电信": 181.6,
+        "移动": 248.9
       },
-      "cn_rtt_ms": 230.8,
+      "cn_rtt_ms": 215.2,
       "cn_loss": 0.0,
-      "pass_streak": 15,
+      "pass_streak": 16,
+      "peak_passes": 16
+    },
+    {
+      "ip": "34.136.112.104",
+      "port": 443,
+      "kind": "proxy",
+      "colo": "ORD",
+      "subnet": "34.136.0.0/16",
+      "tag": "反代-ORD-电信移动-220ms",
+      "isps": [
+        "电信",
+        "移动"
+      ],
+      "isp_rtts": {
+        "电信": 214.9,
+        "移动": 225.3
+      },
+      "cn_rtt_ms": 220.1,
+      "cn_loss": 0.0,
+      "pass_streak": 11,
+      "peak_passes": 8
+    },
+    {
+      "ip": "216.155.157.220",
+      "port": 443,
+      "kind": "proxy",
+      "colo": "EWR",
+      "subnet": "216.155.0.0/16",
+      "tag": "反代-EWR-电信移动-242ms",
+      "isps": [
+        "电信",
+        "移动"
+      ],
+      "isp_rtts": {
+        "电信": 236.8,
+        "移动": 246.5
+      },
+      "cn_rtt_ms": 241.7,
+      "cn_loss": 0.0,
+      "pass_streak": 11,
+      "peak_passes": 9
+    },
+    {
+      "ip": "5.161.129.142",
+      "port": 443,
+      "kind": "proxy",
+      "colo": "IAD",
+      "subnet": "5.161.0.0/16",
+      "tag": "反代-IAD-电信移动-245ms",
+      "isps": [
+        "电信",
+        "移动"
+      ],
+      "isp_rtts": {
+        "电信": 227.3,
+        "移动": 262.0
+      },
+      "cn_rtt_ms": 244.7,
+      "cn_loss": 0.0,
+      "pass_streak": 17,
+      "peak_passes": 4
+    },
+    {
+      "ip": "167.104.100.76",
+      "port": 443,
+      "kind": "proxy",
+      "colo": "SIN",
+      "subnet": "167.104.0.0/16",
+      "tag": "反代-SIN-移动-68ms",
+      "isps": [
+        "移动"
+      ],
+      "isp_rtts": {
+        "移动": 67.9
+      },
+      "cn_rtt_ms": 67.9,
+      "cn_loss": 0.0,
+      "pass_streak": 62,
+      "peak_passes": 14
+    },
+    {
+      "ip": "103.107.53.42",
+      "port": 443,
+      "kind": "proxy",
+      "colo": "BKK",
+      "subnet": "103.107.0.0/16",
+      "tag": "反代-BKK-移动-108ms",
+      "isps": [
+        "移动"
+      ],
+      "isp_rtts": {
+        "移动": 107.5
+      },
+      "cn_rtt_ms": 107.5,
+      "cn_loss": 0.0,
+      "pass_streak": 8,
+      "peak_passes": 12
+    },
+    {
+      "ip": "2606:4700:4409::bed0:7465",
+      "port": 443,
+      "kind": "cf6",
+      "colo": "V6",
+      "subnet": "2606:4700:4409::/48",
+      "tag": "CF6-联通-174ms",
+      "isps": [
+        "联通"
+      ],
+      "isp_rtts": {
+        "联通": 173.7
+      },
+      "cn_rtt_ms": 173.7,
+      "cn_loss": 0.0,
+      "pass_streak": 9,
+      "peak_passes": 5
+    },
+    {
+      "ip": "104.18.44.26",
+      "port": 443,
+      "kind": "cf4",
+      "colo": "SEA",
+      "subnet": "104.18.32.0/20",
+      "tag": "CF4-电信移动-75ms",
+      "isps": [
+        "电信",
+        "移动"
+      ],
+      "isp_rtts": {
+        "电信": 74.9,
+        "移动": 75.7
+      },
+      "cn_rtt_ms": 75.3,
+      "cn_loss": 0.0,
+      "pass_streak": 16,
+      "peak_passes": 15
+    },
+    {
+      "ip": "175.41.232.194",
+      "port": 443,
+      "kind": "proxy",
+      "colo": "NRT",
+      "subnet": "175.41.0.0/16",
+      "tag": "反代-NRT-电信移动-70ms",
+      "isps": [
+        "电信",
+        "移动"
+      ],
+      "isp_rtts": {
+        "电信": 69.6,
+        "移动": 70.5
+      },
+      "cn_rtt_ms": 70.0,
+      "cn_loss": 0.0,
+      "pass_streak": 16,
       "peak_passes": 16
     },
     {
@@ -715,285 +422,355 @@
       "kind": "proxy",
       "colo": "ICN",
       "subnet": "14.47.0.0/16",
-      "tag": "反代-ICN-电信联通-43ms",
+      "tag": "反代-ICN-电信移动-79ms",
       "isps": [
         "电信",
-        "联通"
+        "移动"
       ],
       "isp_rtts": {
-        "电信": 51.6,
-        "联通": 34.7
+        "电信": 72.5,
+        "移动": 85.2
       },
-      "cn_rtt_ms": 43.2,
+      "cn_rtt_ms": 78.8,
       "cn_loss": 0.0,
-      "pass_streak": 37,
+      "pass_streak": 38,
       "peak_passes": 11
     },
     {
-      "ip": "140.245.114.190",
-      "port": 443,
-      "kind": "proxy",
-      "colo": "SIN",
-      "subnet": "140.245.0.0/16",
-      "tag": "反代-SIN-联通移动-68ms",
-      "isps": [
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "联通": 80.6,
-        "移动": 56.2
-      },
-      "cn_rtt_ms": 68.4,
-      "cn_loss": 0.0,
-      "pass_streak": 4,
-      "peak_passes": 13
-    },
-    {
-      "ip": "2606:4700:440e::6afc:fea2",
-      "port": 443,
-      "kind": "cf6",
-      "colo": "V6",
-      "subnet": "2606:4700:440e::/48",
-      "tag": "CF6-移动-193ms",
-      "isps": [
-        "移动"
-      ],
-      "isp_rtts": {
-        "移动": 192.8
-      },
-      "cn_rtt_ms": 192.8,
-      "cn_loss": 0.0,
-      "pass_streak": 9,
-      "peak_passes": 6
-    },
-    {
-      "ip": "34.96.247.17",
-      "port": 443,
-      "kind": "proxy",
-      "colo": "HKG",
-      "subnet": "34.96.0.0/16",
-      "tag": "反代-HKG-电信联通-53ms",
-      "isps": [
-        "电信",
-        "联通"
-      ],
-      "isp_rtts": {
-        "电信": 52.9,
-        "联通": 53.7
-      },
-      "cn_rtt_ms": 53.3,
-      "cn_loss": 0.0,
-      "pass_streak": 15,
-      "peak_passes": 16
-    },
-    {
-      "ip": "104.18.44.26",
-      "port": 443,
-      "kind": "cf4",
-      "colo": "SJC",
-      "subnet": "104.18.32.0/20",
-      "tag": "CF4-三网-65ms",
-      "isps": [
-        "电信",
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "电信": 67.7,
-        "联通": 44.2,
-        "移动": 82.6
-      },
-      "cn_rtt_ms": 64.8,
-      "cn_loss": 0.0,
-      "pass_streak": 15,
-      "peak_passes": 15
-    },
-    {
-      "ip": "221.148.219.73",
+      "ip": "183.101.136.209",
       "port": 443,
       "kind": "proxy",
       "colo": "SEA",
-      "subnet": "221.148.0.0/16",
-      "tag": "反代-SEA-联通移动-55ms",
-      "isps": [
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "联通": 33.5,
-        "移动": 76.6
-      },
-      "cn_rtt_ms": 55.0,
-      "cn_loss": 0.0,
-      "pass_streak": 62,
-      "peak_passes": 13
-    },
-    {
-      "ip": "13.158.71.221",
-      "port": 443,
-      "kind": "proxy",
-      "colo": "NRT",
-      "subnet": "13.158.0.0/16",
-      "tag": "反代-NRT-三网-76ms",
+      "subnet": "183.101.0.0/16",
+      "tag": "反代-SEA-电信移动-74ms",
       "isps": [
         "电信",
-        "联通",
         "移动"
       ],
       "isp_rtts": {
-        "电信": 59.7,
-        "联通": 94.0,
-        "移动": 74.6
+        "电信": 65.0,
+        "移动": 83.0
       },
-      "cn_rtt_ms": 76.1,
+      "cn_rtt_ms": 74.0,
       "cn_loss": 0.0,
-      "pass_streak": 12,
-      "peak_passes": 2
+      "pass_streak": 16,
+      "peak_passes": 10
     },
     {
-      "ip": "159.246.55.180",
-      "port": 443,
-      "kind": "proxy",
-      "colo": "SJC",
-      "subnet": "159.246.0.0/16",
-      "tag": "反代-SJC-三网-121ms",
-      "isps": [
-        "电信",
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "电信": 146.4,
-        "联通": 44.2,
-        "移动": 173.6
-      },
-      "cn_rtt_ms": 121.4,
-      "cn_loss": 0.0,
-      "pass_streak": 10,
-      "peak_passes": 14
-    },
-    {
-      "ip": "82.29.67.18",
-      "port": 443,
-      "kind": "proxy",
-      "colo": "LAX",
-      "subnet": "82.29.0.0/16",
-      "tag": "反代-LAX-三网-182ms",
-      "isps": [
-        "电信",
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "电信": 154.4,
-        "联通": 219.9,
-        "移动": 173.2
-      },
-      "cn_rtt_ms": 182.5,
-      "cn_loss": 0.0,
-      "pass_streak": 55,
-      "peak_passes": 13
-    },
-    {
-      "ip": "60.130.209.253",
+      "ip": "219.94.235.111",
       "port": 443,
       "kind": "proxy",
       "colo": "KIX",
-      "subnet": "60.130.0.0/16",
-      "tag": "反代-KIX-联通移动-66ms",
+      "subnet": "219.94.0.0/16",
+      "tag": "反代-KIX-电信移动-120ms",
       "isps": [
-        "联通",
+        "电信",
         "移动"
       ],
       "isp_rtts": {
-        "联通": 50.2,
-        "移动": 81.3
+        "电信": 146.7,
+        "移动": 94.3
       },
-      "cn_rtt_ms": 65.8,
+      "cn_rtt_ms": 120.5,
       "cn_loss": 0.0,
-      "pass_streak": 15,
+      "pass_streak": 16,
       "peak_passes": 15
     },
     {
-      "ip": "14.53.103.71",
+      "ip": "103.61.39.111",
       "port": 443,
       "kind": "proxy",
-      "colo": "ICN",
-      "subnet": "14.53.0.0/16",
-      "tag": "反代-ICN-联通移动-55ms",
+      "colo": "HKG",
+      "subnet": "103.61.0.0/16",
+      "tag": "反代-HKG-电信移动-131ms",
       "isps": [
-        "联通",
+        "电信",
         "移动"
       ],
       "isp_rtts": {
-        "联通": 34.3,
-        "移动": 76.6
+        "电信": 54.0,
+        "移动": 208.8
       },
-      "cn_rtt_ms": 55.4,
+      "cn_rtt_ms": 131.4,
       "cn_loss": 0.0,
-      "pass_streak": 9,
+      "pass_streak": 55,
       "peak_passes": 11
     },
     {
-      "ip": "167.104.100.76",
+      "ip": "64.23.217.234",
       "port": 443,
       "kind": "proxy",
-      "colo": "SIN",
-      "subnet": "167.104.0.0/16",
-      "tag": "反代-SIN-联通移动-73ms",
+      "colo": "SJC",
+      "subnet": "64.23.0.0/16",
+      "tag": "反代-SJC-电信移动-177ms",
       "isps": [
-        "联通",
+        "电信",
         "移动"
       ],
       "isp_rtts": {
-        "联通": 92.5,
-        "移动": 53.4
+        "电信": 164.4,
+        "移动": 189.8
       },
-      "cn_rtt_ms": 73.0,
+      "cn_rtt_ms": 177.1,
       "cn_loss": 0.0,
-      "pass_streak": 61,
-      "peak_passes": 14
-    },
-    {
-      "ip": "2606:4700:4405::3eb:8ca9",
-      "port": 443,
-      "kind": "cf6",
-      "colo": "V6",
-      "subnet": "2606:4700:4405::/48",
-      "tag": "CF6-移动-193ms",
-      "isps": [
-        "移动"
-      ],
-      "isp_rtts": {
-        "移动": 193.3
-      },
-      "cn_rtt_ms": 193.3,
-      "cn_loss": 0.0,
-      "pass_streak": 9,
+      "pass_streak": 21,
       "peak_passes": 4
     },
     {
-      "ip": "104.17.101.35",
+      "ip": "157.254.18.106",
       "port": 443,
-      "kind": "cf4",
-      "colo": "SJC",
-      "subnet": "104.17.96.0/20",
-      "tag": "CF4-三网-73ms",
+      "kind": "proxy",
+      "colo": "LAX",
+      "subnet": "157.254.0.0/16",
+      "tag": "反代-LAX-电信移动-185ms",
       "isps": [
         "电信",
-        "联通",
         "移动"
       ],
       "isp_rtts": {
-        "电信": 148.4,
-        "联通": 44.8,
-        "移动": 26.6
+        "电信": 171.2,
+        "移动": 199.5
       },
-      "cn_rtt_ms": 73.3,
+      "cn_rtt_ms": 185.3,
       "cn_loss": 0.0,
-      "pass_streak": 22,
+      "pass_streak": 12,
+      "peak_passes": 10
+    },
+    {
+      "ip": "185.165.240.89",
+      "port": 443,
+      "kind": "proxy",
+      "colo": "AMS",
+      "subnet": "185.165.0.0/16",
+      "tag": "反代-AMS-电信移动-218ms",
+      "isps": [
+        "电信",
+        "移动"
+      ],
+      "isp_rtts": {
+        "电信": 210.4,
+        "移动": 226.5
+      },
+      "cn_rtt_ms": 218.4,
+      "cn_loss": 0.0,
+      "pass_streak": 68,
+      "peak_passes": 16
+    },
+    {
+      "ip": "31.59.103.137",
+      "port": 443,
+      "kind": "proxy",
+      "colo": "CDG",
+      "subnet": "31.59.0.0/16",
+      "tag": "反代-CDG-电信移动-205ms",
+      "isps": [
+        "电信",
+        "移动"
+      ],
+      "isp_rtts": {
+        "电信": 196.1,
+        "移动": 213.3
+      },
+      "cn_rtt_ms": 204.7,
+      "cn_loss": 0.0,
+      "pass_streak": 53,
+      "peak_passes": 14
+    },
+    {
+      "ip": "217.177.10.173",
+      "port": 443,
+      "kind": "proxy",
+      "colo": "FRA",
+      "subnet": "217.177.0.0/16",
+      "tag": "反代-FRA-电信移动-220ms",
+      "isps": [
+        "电信",
+        "移动"
+      ],
+      "isp_rtts": {
+        "电信": 213.4,
+        "移动": 226.1
+      },
+      "cn_rtt_ms": 219.8,
+      "cn_loss": 0.0,
+      "pass_streak": 11,
+      "peak_passes": 3
+    },
+    {
+      "ip": "178.62.81.173",
+      "port": 443,
+      "kind": "proxy",
+      "colo": "LHR",
+      "subnet": "178.62.0.0/16",
+      "tag": "反代-LHR-电信移动-260ms",
+      "isps": [
+        "电信",
+        "移动"
+      ],
+      "isp_rtts": {
+        "电信": 261.5,
+        "移动": 257.8
+      },
+      "cn_rtt_ms": 259.6,
+      "cn_loss": 0.0,
+      "pass_streak": 2,
+      "peak_passes": 2
+    },
+    {
+      "ip": "35.239.174.101",
+      "port": 443,
+      "kind": "proxy",
+      "colo": "ORD",
+      "subnet": "35.239.0.0/16",
+      "tag": "反代-ORD-电信移动-242ms",
+      "isps": [
+        "电信",
+        "移动"
+      ],
+      "isp_rtts": {
+        "电信": 230.8,
+        "移动": 253.1
+      },
+      "cn_rtt_ms": 241.9,
+      "cn_loss": 0.0,
+      "pass_streak": 15,
       "peak_passes": 13
+    },
+    {
+      "ip": "134.122.0.192",
+      "port": 443,
+      "kind": "proxy",
+      "colo": "EWR",
+      "subnet": "134.122.0.0/16",
+      "tag": "反代-EWR-电信移动-255ms",
+      "isps": [
+        "电信",
+        "移动"
+      ],
+      "isp_rtts": {
+        "电信": 254.6,
+        "移动": 254.5
+      },
+      "cn_rtt_ms": 254.6,
+      "cn_loss": 0.0,
+      "pass_streak": 8,
+      "peak_passes": 7
+    },
+    {
+      "ip": "20.106.211.232",
+      "port": 443,
+      "kind": "proxy",
+      "colo": "IAD",
+      "subnet": "20.106.0.0/16",
+      "tag": "反代-IAD-电信移动-245ms",
+      "isps": [
+        "电信",
+        "移动"
+      ],
+      "isp_rtts": {
+        "电信": 264.9,
+        "移动": 225.3
+      },
+      "cn_rtt_ms": 245.1,
+      "cn_loss": 0.0,
+      "pass_streak": 53,
+      "peak_passes": 14
+    },
+    {
+      "ip": "104.64.192.116",
+      "port": 443,
+      "kind": "proxy",
+      "colo": "SIN",
+      "subnet": "104.64.0.0/16",
+      "tag": "反代-SIN-移动-77ms",
+      "isps": [
+        "移动"
+      ],
+      "isp_rtts": {
+        "移动": 76.8
+      },
+      "cn_rtt_ms": 76.8,
+      "cn_loss": 0.0,
+      "pass_streak": 5,
+      "peak_passes": 12
+    },
+    {
+      "ip": "2606:4700:0:f992:99e2:ef37:9855:9ea8",
+      "port": 443,
+      "kind": "cf6",
+      "colo": "V6",
+      "subnet": "2606:4700::/48",
+      "tag": "CF6-联通-174ms",
+      "isps": [
+        "联通"
+      ],
+      "isp_rtts": {
+        "联通": 173.8
+      },
+      "cn_rtt_ms": 173.8,
+      "cn_loss": 0.0,
+      "pass_streak": 4,
+      "peak_passes": 3
+    },
+    {
+      "ip": "172.64.229.154",
+      "port": 443,
+      "kind": "cf4",
+      "colo": "SJC",
+      "subnet": "172.64.224.0/20",
+      "tag": "CF4-电信移动-76ms",
+      "isps": [
+        "电信",
+        "移动"
+      ],
+      "isp_rtts": {
+        "电信": 92.3,
+        "移动": 60.2
+      },
+      "cn_rtt_ms": 76.2,
+      "cn_loss": 0.0,
+      "pass_streak": 11,
+      "peak_passes": 15
+    },
+    {
+      "ip": "13.115.139.162",
+      "port": 443,
+      "kind": "proxy",
+      "colo": "NRT",
+      "subnet": "13.115.0.0/16",
+      "tag": "反代-NRT-电信移动-70ms",
+      "isps": [
+        "电信",
+        "移动"
+      ],
+      "isp_rtts": {
+        "电信": 70.3,
+        "移动": 70.8
+      },
+      "cn_rtt_ms": 70.5,
+      "cn_loss": 0.0,
+      "pass_streak": 16,
+      "peak_passes": 16
+    },
+    {
+      "ip": "123.111.169.70",
+      "port": 443,
+      "kind": "proxy",
+      "colo": "ICN",
+      "subnet": "123.111.0.0/16",
+      "tag": "反代-ICN-电信移动-88ms",
+      "isps": [
+        "电信",
+        "移动"
+      ],
+      "isp_rtts": {
+        "电信": 70.2,
+        "移动": 106.5
+      },
+      "cn_rtt_ms": 88.3,
+      "cn_loss": 0.0,
+      "pass_streak": 10,
+      "peak_passes": 7
     },
     {
       "ip": "61.77.229.182",
@@ -1001,103 +778,251 @@
       "kind": "proxy",
       "colo": "SEA",
       "subnet": "61.77.0.0/16",
-      "tag": "反代-SEA-联通移动-60ms",
+      "tag": "反代-SEA-电信移动-76ms",
       "isps": [
-        "联通",
+        "电信",
         "移动"
       ],
       "isp_rtts": {
-        "联通": 34.6,
-        "移动": 84.4
+        "电信": 65.2,
+        "移动": 86.1
       },
-      "cn_rtt_ms": 59.5,
+      "cn_rtt_ms": 75.7,
       "cn_loss": 0.0,
-      "pass_streak": 21,
+      "pass_streak": 22,
       "peak_passes": 12
     },
     {
-      "ip": "205.233.181.12",
+      "ip": "166.88.100.98",
       "port": 443,
       "kind": "proxy",
-      "colo": "SJC",
-      "subnet": "205.233.0.0/16",
-      "tag": "反代-SJC-三网-122ms",
+      "colo": "KIX",
+      "subnet": "166.88.0.0/16",
+      "tag": "反代-KIX-电信移动-117ms",
       "isps": [
         "电信",
-        "联通",
         "移动"
       ],
       "isp_rtts": {
-        "电信": 149.2,
-        "联通": 42.0,
-        "移动": 173.5
+        "电信": 134.6,
+        "移动": 100.1
       },
-      "cn_rtt_ms": 121.6,
+      "cn_rtt_ms": 117.3,
       "cn_loss": 0.0,
-      "pass_streak": 13,
-      "peak_passes": 14
-    },
-    {
-      "ip": "154.23.161.63",
-      "port": 443,
-      "kind": "proxy",
-      "colo": "LAX",
-      "subnet": "154.23.0.0/16",
-      "tag": "反代-LAX-三网-198ms",
-      "isps": [
-        "电信",
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "电信": 161.2,
-        "联通": 239.3,
-        "移动": 192.3
-      },
-      "cn_rtt_ms": 197.6,
-      "cn_loss": 0.0,
-      "pass_streak": 23,
+      "pass_streak": 3,
       "peak_passes": 9
     },
     {
-      "ip": "2606:4700:4409::bed0:7465",
+      "ip": "185.92.47.93",
+      "port": 443,
+      "kind": "proxy",
+      "colo": "HKG",
+      "subnet": "185.92.0.0/16",
+      "tag": "反代-HKG-移动-44ms",
+      "isps": [
+        "移动"
+      ],
+      "isp_rtts": {
+        "移动": 43.9
+      },
+      "cn_rtt_ms": 43.9,
+      "cn_loss": 0.0,
+      "pass_streak": 20,
+      "peak_passes": 10
+    },
+    {
+      "ip": "24.199.122.93",
+      "port": 443,
+      "kind": "proxy",
+      "colo": "SJC",
+      "subnet": "24.199.0.0/16",
+      "tag": "反代-SJC-电信移动-183ms",
+      "isps": [
+        "电信",
+        "移动"
+      ],
+      "isp_rtts": {
+        "电信": 173.6,
+        "移动": 192.8
+      },
+      "cn_rtt_ms": 183.2,
+      "cn_loss": 0.0,
+      "pass_streak": 11,
+      "peak_passes": 12
+    },
+    {
+      "ip": "154.64.237.222",
+      "port": 443,
+      "kind": "proxy",
+      "colo": "LAX",
+      "subnet": "154.64.0.0/16",
+      "tag": "反代-LAX-电信移动-190ms",
+      "isps": [
+        "电信",
+        "移动"
+      ],
+      "isp_rtts": {
+        "电信": 194.5,
+        "移动": 184.5
+      },
+      "cn_rtt_ms": 189.5,
+      "cn_loss": 0.0,
+      "pass_streak": 28,
+      "peak_passes": 10
+    },
+    {
+      "ip": "139.59.104.158",
+      "port": 443,
+      "kind": "proxy",
+      "colo": "SIN",
+      "subnet": "139.59.0.0/16",
+      "tag": "反代-SIN-移动-77ms",
+      "isps": [
+        "移动"
+      ],
+      "isp_rtts": {
+        "移动": 77.1
+      },
+      "cn_rtt_ms": 77.1,
+      "cn_loss": 0.0,
+      "pass_streak": 6,
+      "peak_passes": 11
+    },
+    {
+      "ip": "2606:4700:26::9f30:e8d3",
       "port": 443,
       "kind": "cf6",
       "colo": "V6",
-      "subnet": "2606:4700:4409::/48",
-      "tag": "CF6-移动-196ms",
+      "subnet": "2606:4700:26::/48",
+      "tag": "CF6-联通-176ms",
       "isps": [
-        "移动"
+        "联通"
       ],
       "isp_rtts": {
-        "移动": 195.8
+        "联通": 175.8
       },
-      "cn_rtt_ms": 195.8,
+      "cn_rtt_ms": 175.8,
       "cn_loss": 0.0,
-      "pass_streak": 8,
-      "peak_passes": 5
+      "pass_streak": 7,
+      "peak_passes": 9
     },
     {
-      "ip": "104.17.127.34",
+      "ip": "172.66.201.78",
       "port": 443,
       "kind": "cf4",
-      "colo": "SJC",
-      "subnet": "104.17.112.0/20",
-      "tag": "CF4-三网-88ms",
+      "colo": "SEA",
+      "subnet": "172.66.192.0/20",
+      "tag": "CF4-电信移动-107ms",
       "isps": [
         "电信",
-        "联通",
         "移动"
       ],
       "isp_rtts": {
-        "电信": 152.6,
-        "联通": 44.4,
-        "移动": 68.1
+        "电信": 167.6,
+        "移动": 46.4
       },
-      "cn_rtt_ms": 88.4,
+      "cn_rtt_ms": 107.0,
       "cn_loss": 0.0,
-      "pass_streak": 15,
-      "peak_passes": 13
+      "pass_streak": 11,
+      "peak_passes": 7
+    },
+    {
+      "ip": "104.254.140.1",
+      "port": 443,
+      "kind": "proxy",
+      "colo": "SEA",
+      "subnet": "104.254.0.0/16",
+      "tag": "反代-SEA-电信移动-182ms",
+      "isps": [
+        "电信",
+        "移动"
+      ],
+      "isp_rtts": {
+        "电信": 159.9,
+        "移动": 203.5
+      },
+      "cn_rtt_ms": 181.7,
+      "cn_loss": 0.0,
+      "pass_streak": 11,
+      "peak_passes": 14
+    },
+    {
+      "ip": "144.202.106.129",
+      "port": 443,
+      "kind": "proxy",
+      "colo": "SJC",
+      "subnet": "144.202.0.0/16",
+      "tag": "反代-SJC-电信移动-186ms",
+      "isps": [
+        "电信",
+        "移动"
+      ],
+      "isp_rtts": {
+        "电信": 192.7,
+        "移动": 178.4
+      },
+      "cn_rtt_ms": 185.6,
+      "cn_loss": 0.0,
+      "pass_streak": 8,
+      "peak_passes": 7
+    },
+    {
+      "ip": "23.225.58.246",
+      "port": 443,
+      "kind": "proxy",
+      "colo": "LAX",
+      "subnet": "23.225.0.0/16",
+      "tag": "反代-LAX-电信移动-191ms",
+      "isps": [
+        "电信",
+        "移动"
+      ],
+      "isp_rtts": {
+        "电信": 170.5,
+        "移动": 211.0
+      },
+      "cn_rtt_ms": 190.8,
+      "cn_loss": 0.0,
+      "pass_streak": 11,
+      "peak_passes": 14
+    },
+    {
+      "ip": "2606:4700:4400::9d40:7aa5",
+      "port": 443,
+      "kind": "cf6",
+      "colo": "V6",
+      "subnet": "2606:4700:4400::/48",
+      "tag": "CF6-联通-176ms",
+      "isps": [
+        "联通"
+      ],
+      "isp_rtts": {
+        "联通": 176.3
+      },
+      "cn_rtt_ms": 176.3,
+      "cn_loss": 0.0,
+      "pass_streak": 4,
+      "peak_passes": 4
+    },
+    {
+      "ip": "104.16.250.37",
+      "port": 443,
+      "kind": "cf4",
+      "colo": "SEA",
+      "subnet": "104.16.240.0/20",
+      "tag": "CF4-电信移动-108ms",
+      "isps": [
+        "电信",
+        "移动"
+      ],
+      "isp_rtts": {
+        "电信": 171.4,
+        "移动": 45.2
+      },
+      "cn_rtt_ms": 108.3,
+      "cn_loss": 0.0,
+      "pass_streak": 16,
+      "peak_passes": 15
     },
     {
       "ip": "2606:4700:3028:7b11:d2bb:2e63:6b98:932c",
@@ -1105,79 +1030,75 @@
       "kind": "cf6",
       "colo": "V6",
       "subnet": "2606:4700:3028::/48",
-      "tag": "CF6-移动-197ms",
+      "tag": "CF6-联通-177ms",
       "isps": [
-        "移动"
+        "联通"
       ],
       "isp_rtts": {
-        "移动": 197.4
+        "联通": 176.8
       },
-      "cn_rtt_ms": 197.4,
+      "cn_rtt_ms": 176.8,
       "cn_loss": 0.0,
-      "pass_streak": 12,
+      "pass_streak": 13,
       "peak_passes": 7
     },
     {
-      "ip": "104.17.19.53",
+      "ip": "104.16.148.50",
       "port": 443,
       "kind": "cf4",
-      "colo": "SJC",
-      "subnet": "104.17.16.0/20",
-      "tag": "CF4-三网-90ms",
+      "colo": "SEA",
+      "subnet": "104.16.144.0/20",
+      "tag": "CF4-电信移动-109ms",
       "isps": [
         "电信",
-        "联通",
         "移动"
       ],
       "isp_rtts": {
-        "电信": 148.2,
-        "联通": 45.4,
-        "移动": 75.3
+        "电信": 170.5,
+        "移动": 47.4
       },
-      "cn_rtt_ms": 89.6,
+      "cn_rtt_ms": 109.0,
       "cn_loss": 0.0,
-      "pass_streak": 10,
-      "peak_passes": 14
+      "pass_streak": 68,
+      "peak_passes": 16
     },
     {
-      "ip": "2606:4700:440b::6208:ca5a",
+      "ip": "2a06:98c1:3101::d108:9f91",
       "port": 443,
       "kind": "cf6",
       "colo": "V6",
-      "subnet": "2606:4700:440b::/48",
-      "tag": "CF6-移动-198ms",
+      "subnet": "2a06:98c1:3101::/48",
+      "tag": "CF6-联通-178ms",
       "isps": [
-        "移动"
+        "联通"
       ],
       "isp_rtts": {
-        "移动": 197.5
+        "联通": 178.3
       },
-      "cn_rtt_ms": 197.5,
+      "cn_rtt_ms": 178.3,
       "cn_loss": 0.0,
-      "pass_streak": 8,
-      "peak_passes": 7
+      "pass_streak": 7,
+      "peak_passes": 6
     },
     {
-      "ip": "104.17.153.141",
+      "ip": "104.19.55.161",
       "port": 443,
       "kind": "cf4",
-      "colo": "SJC",
-      "subnet": "104.17.144.0/20",
-      "tag": "CF4-三网-90ms",
+      "colo": "SEA",
+      "subnet": "104.19.48.0/20",
+      "tag": "CF4-电信移动-119ms",
       "isps": [
         "电信",
-        "联通",
         "移动"
       ],
       "isp_rtts": {
-        "电信": 161.8,
-        "联通": 45.9,
-        "移动": 63.1
+        "电信": 169.1,
+        "移动": 68.4
       },
-      "cn_rtt_ms": 90.3,
+      "cn_rtt_ms": 118.8,
       "cn_loss": 0.0,
-      "pass_streak": 15,
-      "peak_passes": 15
+      "pass_streak": 11,
+      "peak_passes": 12
     },
     {
       "ip": "2606:4700:440d::22a3:524",
@@ -1185,101 +1106,95 @@
       "kind": "cf6",
       "colo": "V6",
       "subnet": "2606:4700:440d::/48",
-      "tag": "CF6-移动-200ms",
+      "tag": "CF6-联通-179ms",
       "isps": [
+        "联通"
+      ],
+      "isp_rtts": {
+        "联通": 178.9
+      },
+      "cn_rtt_ms": 178.9,
+      "cn_loss": 0.0,
+      "pass_streak": 7,
+      "peak_passes": 6
+    },
+    {
+      "ip": "104.17.148.184",
+      "port": 443,
+      "kind": "cf4",
+      "colo": "SEA",
+      "subnet": "104.17.144.0/20",
+      "tag": "CF4-电信移动-122ms",
+      "isps": [
+        "电信",
         "移动"
       ],
       "isp_rtts": {
-        "移动": 199.5
+        "电信": 164.5,
+        "移动": 78.8
       },
-      "cn_rtt_ms": 199.5,
+      "cn_rtt_ms": 121.7,
       "cn_loss": 0.0,
-      "pass_streak": 6,
-      "peak_passes": 6
+      "pass_streak": 68,
+      "peak_passes": 16
+    },
+    {
+      "ip": "2606:4700:4700::f35d:3782",
+      "port": 443,
+      "kind": "cf6",
+      "colo": "V6",
+      "subnet": "2606:4700:4700::/48",
+      "tag": "CF6-联通-179ms",
+      "isps": [
+        "联通"
+      ],
+      "isp_rtts": {
+        "联通": 179.4
+      },
+      "cn_rtt_ms": 179.4,
+      "cn_loss": 0.0,
+      "pass_streak": 9,
+      "peak_passes": 7
     },
     {
       "ip": "104.19.150.114",
       "port": 443,
       "kind": "cf4",
-      "colo": "SJC",
+      "colo": "SEA",
       "subnet": "104.19.144.0/20",
-      "tag": "CF4-三网-91ms",
+      "tag": "CF4-电信移动-122ms",
       "isps": [
         "电信",
-        "联通",
         "移动"
       ],
       "isp_rtts": {
-        "电信": 159.3,
-        "联通": 44.0,
-        "移动": 71.0
+        "电信": 184.1,
+        "移动": 60.1
       },
-      "cn_rtt_ms": 91.4,
+      "cn_rtt_ms": 122.1,
       "cn_loss": 0.0,
-      "pass_streak": 27,
+      "pass_streak": 28,
       "peak_passes": 15
     },
     {
-      "ip": "2606:4700:4404::6817:5e5",
-      "port": 443,
-      "kind": "cf6",
-      "colo": "V6",
-      "subnet": "2606:4700:4404::/48",
-      "tag": "CF6-移动-201ms",
-      "isps": [
-        "移动"
-      ],
-      "isp_rtts": {
-        "移动": 200.7
-      },
-      "cn_rtt_ms": 200.7,
-      "cn_loss": 0.0,
-      "pass_streak": 8,
-      "peak_passes": 7
-    },
-    {
-      "ip": "104.17.164.9",
+      "ip": "104.17.19.53",
       "port": 443,
       "kind": "cf4",
-      "colo": "SJC",
-      "subnet": "104.17.160.0/20",
-      "tag": "CF4-三网-93ms",
+      "colo": "SEA",
+      "subnet": "104.17.16.0/20",
+      "tag": "CF4-电信移动-123ms",
       "isps": [
         "电信",
-        "联通",
         "移动"
       ],
       "isp_rtts": {
-        "电信": 163.1,
-        "联通": 43.8,
-        "移动": 71.5
+        "电信": 180.0,
+        "移动": 65.6
       },
-      "cn_rtt_ms": 92.8,
+      "cn_rtt_ms": 122.8,
       "cn_loss": 0.0,
-      "pass_streak": 10,
-      "peak_passes": 9
-    },
-    {
-      "ip": "162.159.62.69",
-      "port": 443,
-      "kind": "cf4",
-      "colo": "SJC",
-      "subnet": "162.159.48.0/20",
-      "tag": "CF4-三网-94ms",
-      "isps": [
-        "电信",
-        "联通",
-        "移动"
-      ],
-      "isp_rtts": {
-        "电信": 66.4,
-        "联通": 45.9,
-        "移动": 169.2
-      },
-      "cn_rtt_ms": 93.8,
-      "cn_loss": 0.0,
-      "pass_streak": 62,
-      "peak_passes": 15
+      "pass_streak": 11,
+      "peak_passes": 14
     }
   ]
 }
